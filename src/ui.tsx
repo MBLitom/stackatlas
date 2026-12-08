@@ -1,0 +1,58 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import { Box, CircleAlert, CircleCheck, Database as DatabaseIcon, Globe2, Layers3, Pause, Timer, X, Zap } from 'lucide-react'
+import type { ResourceKind, Status } from './model'
+
+export const kindIcons = { domain: Globe2, project: Box, database: DatabaseIcon, subscription: Layers3 }
+
+const statusIcons = {
+  Healthy: CircleCheck,
+  Synced: CircleCheck,
+  'Expiring soon': Timer,
+  Critical: CircleAlert,
+  'In progress': Zap,
+  Paused: Pause,
+}
+
+export function KindIcon({ kind }: { kind: ResourceKind }) {
+  const Icon = kindIcons[kind]
+  return <span className="kind-icon" data-kind={kind}><Icon size={17} strokeWidth={1.7} aria-hidden /></span>
+}
+
+export function Badge({ status }: { status: Status }) {
+  const Icon = statusIcons[status]
+  const tone = status === 'Healthy' || status === 'Synced' ? 'good'
+    : status === 'Critical' ? 'critical' : status === 'Paused' ? 'muted'
+      : status === 'Expiring soon' ? 'warning' : 'progress'
+  return <span className="badge" data-tone={tone}><Icon size={11} strokeWidth={2} aria-hidden />{status}</span>
+}
+
+export function Modal({ children, close, labelledBy, drawer = false }: {
+  children: ReactNode
+  close: () => void
+  labelledBy: string
+  drawer?: boolean
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
+  return (
+    <dialog ref={dialog} aria-labelledby={labelledBy} className={drawer ? 'modal drawer' : 'modal confirm-modal'}
+      onCancel={(event) => { event.preventDefault(); close() }}
+      onClick={(event) => { if (event.target === event.currentTarget) close() }}>
+      <div className="modal-content">
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
+export function CloseButton({ onClick }: { onClick: () => void }) {
+  return <button type="button" className="icon-button close-button" onClick={onClick} aria-label="Close"><X size={19} /></button>
+}
+
+export function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+  return <div className="empty-state"><span className="empty-icon">{icon}</span><h2>{title}</h2>{children}</div>
+}
