@@ -1,20 +1,30 @@
 # InfraCanvas
 
-**[Live Demo](https://brunnojob.github.io/infracanvas/)** · [MIT License](LICENSE)
+**[Live Demo](https://brunnojob.github.io/infracanvas/)** · [Run locally](#run-locally) · [Storage and reminders](#storage-and-reminders) · [Deploy](#build-and-deploy) · [MIT License](LICENSE)
 
 **Argo CD-inspired Local-First Control Plane for Domains, Subscriptions, Databases & Active Projects — Zero Login, Zero Backend, 100% Browser-Native**
 
-Click **Load Demo Stack** to save a sample workspace and start editing. You can inspect the sample before saving it, or add your own first resource to start from scratch.
+InfraCanvas maps the infrastructure behind independent projects. Follow a domain to its project, then see which databases it uses and which subscriptions cover that infrastructure.
 
-InfraCanvas models the infrastructure behind independent projects. Use the graph to see which domain points to a project, which databases the project uses, and which subscriptions cover that infrastructure.
+## Try the demo
 
-## What you can do
+1. Open [Topology](https://brunnojob.github.io/infracanvas/#topology) and click **Load Demo Stack** to save the sample workspace in your browser.
+2. Select any graph node to inspect or edit it. Follow a project from its public domain to its backing database and subscription.
+3. Visit [Domains & Subscriptions](https://brunnojob.github.io/infracanvas/#renewals) and export an `.ics` reminder. Use **Export JSON** to download a backup of the sample workspace.
 
-- **Topology Graph** · Pan, zoom, fit, or switch to a list. Select any graph node to inspect or edit it.
-- **Domains & Subscriptions** · Record registrars, expiration, auto-renew, billing cadence and cost. See monthly and annual equivalents in USD and export an all-day `.ics` event with a seven-day alarm.
-- **Execution Queue** · Organize projects by status and keep the stack, repository, linked databases and next steps together.
-- **Database Map** · Record database type, environment, status and dependent projects. The app does not connect to a database or ask for credentials.
-- **Workspace controls** · Export or import a versioned JSON backup. Imports validate record types and relationships before replacing the workspace. Reset clears workspace records and reminder history.
+You can inspect the sample before saving it. Add your own first resource to start from scratch.
+
+<details>
+<summary>Explore the workspace views</summary>
+
+| View | What you can do |
+| --- | --- |
+| [Topology Graph](https://brunnojob.github.io/infracanvas/#topology) | Pan, zoom, fit the graph, or switch to a list. Select any node to inspect or edit it. |
+| [Domains & Subscriptions](https://brunnojob.github.io/infracanvas/#renewals) | Track registrar, expiration, auto-renew, billing cadence, and cost. See monthly and annual equivalents in USD and export an all-day calendar event with a seven-day alarm. |
+| [Execution Queue](https://brunnojob.github.io/infracanvas/#projects) | Organize projects by status and track their stack, repository, linked databases, and next steps. |
+| [Database Map](https://brunnojob.github.io/infracanvas/#databases) | Record database type, environment, status, and dependent projects. InfraCanvas stores organizational metadata without connecting to your databases. |
+
+</details>
 
 ## Run locally
 
@@ -28,12 +38,33 @@ Open the URL Vite prints. `npm run build` type-checks the project and produces `
 
 ## Storage and reminders
 
-Workspace records and reminder history live in IndexedDB. The graph view preference lives in `localStorage`. The deployed app ships its own fonts and caches static assets for offline use after the initial load. Clearing site data removes the workspace. Use the JSON export to move or retain a copy.
+Workspace records and reminder history live in IndexedDB. The graph view preference lives in `localStorage`. The deployed app ships its own fonts and caches static assets for offline use after the initial load.
+
+<details>
+<summary>Back up or reset a workspace</summary>
+
+**Export JSON** downloads a versioned backup. **Import JSON** validates record types and relationships before replacing workspace records. **Reset** clears records and reminder history. Export a backup before clearing site data or moving to a different browser.
+
+</details>
+
+<details>
+<summary>Enable renewal reminders</summary>
 
 Enable **Browser reminders** under **Domains & Subscriptions**. InfraCanvas checks saved renewals for the next seven days while the app is open and shows up to one notification per renewal per day. Use the exported calendar event for reminders when the app is closed. Health and sync badges reflect the dates or statuses you record.
 
+</details>
+
 ## Build and deploy
 
-React, TypeScript, Vite, Tailwind CSS, React Flow, Dexie and Zod. CI runs the production build on pushes and pull requests. GitHub Pages deploys `dist/` on pushes to `main` via GitHub Actions. For a fork, enable **GitHub Actions** under **Settings → Pages** and adjust the Vite base path to match the repository name.
+React, TypeScript, Vite, Tailwind CSS, React Flow, Dexie, and Zod. [CI](.github/workflows/ci.yml) runs the production build on pushes and pull requests. [Deploy GitHub Pages](.github/workflows/pages.yml) publishes `dist/` on pushes to `main`.
+
+<details>
+<summary>Set up GitHub Pages for a fork</summary>
+
+1. Under **Settings → Pages → Build and deployment**, select **GitHub Actions** as the source.
+2. Set `base` in [`vite.config.ts`](vite.config.ts) to the repository path. InfraCanvas uses `/infracanvas/`.
+3. Push to `main` or run **Deploy GitHub Pages** from the **Actions** tab. Open the deployment URL after the **Deploy** job succeeds.
+
+</details>
 
 Issues and pull requests are welcome. This project is inspired by Argo CD’s operational graph and is independently maintained.
