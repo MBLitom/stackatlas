@@ -1,9 +1,9 @@
 {
   "name": "infracanvas",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "bin": {
-    "infracanvas": "./bin/cli.js"
+    "infracanvas": "bin/cli.js"
   },
   "files": [
     "dist",
@@ -13,9 +13,28 @@
   ],
   "license": "MIT",
   "description": "A local-first control plane for domains, subscriptions, databases and active projects.",
-  "repository": "github:brunnojob/infracanvas",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/brunnojob/infracanvas.git"
+  },
   "homepage": "https://brunnojob.github.io/infracanvas/",
-  "keywords": ["local-first", "argocd", "developer-tools", "dashboard", "indexeddb", "react", "typescript", "tailwindcss", "react-flow", "domain-management", "subscription-tracker", "zero-backend", "open-source", "devops", "show-hn"],
+  "keywords": [
+    "local-first",
+    "argocd",
+    "developer-tools",
+    "dashboard",
+    "indexeddb",
+    "react",
+    "typescript",
+    "tailwindcss",
+    "react-flow",
+    "domain-management",
+    "subscription-tracker",
+    "zero-backend",
+    "open-source",
+    "devops",
+    "show-hn"
+  ],
   "engines": {
     "node": ">=22.12.0"
   },
