@@ -1,6 +1,6 @@
 # InfraCanvas
 
-**[Live Demo](https://brunnojob.github.io/infracanvas/)** · [Run locally](#run-locally) · [Storage and reminders](#storage-and-reminders) · [Deploy](#build-and-deploy) · [MIT License](LICENSE)
+**[Live Demo](https://brunnojob.github.io/infracanvas/)** · [Run with npm](#run-with-npm) · [Run locally](#run-locally) · [Storage and reminders](#storage-and-reminders) · [Deploy](#build-and-deploy) · [MIT License](LICENSE)
 
 **Argo CD-inspired Local-First Control Plane for Domains, Subscriptions, Databases & Active Projects — Zero Login, Zero Backend, 100% Browser-Native**
 
@@ -25,6 +25,22 @@ You can inspect the sample before saving it. Add your own first resource to star
 | [Database Map](https://brunnojob.github.io/infracanvas/#databases) | Record database type, environment, status, and dependent projects. InfraCanvas stores organizational metadata without connecting to your databases. |
 
 </details>
+
+## Run with npm
+
+Once the package is published, launch the bundled app with Node.js 22.12+.
+
+```sh
+npx infracanvas
+```
+
+The CLI serves the app on `http://localhost:4173` and opens your default browser. If that port is busy, it tries the next available port. Use `--port` to pick a starting port and `--no-open` to keep the browser closed.
+
+```sh
+npx infracanvas --port 4300 --no-open
+```
+
+Each port has its own browser storage. Use the same port across sessions to reopen the same IndexedDB workspace.
 
 ## Run locally
 
