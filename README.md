@@ -1,4 +1,4 @@
-# InfraCanvas
+# StackAtlas
 
 **[Live Demo](https://brunnojob.github.io/infracanvas/)** · [Run with npm](#run-with-npm) · [Run locally](#run-locally) · [Storage and reminders](#storage-and-reminders) · [Deploy](#build-and-deploy) · [MIT License](LICENSE)
 
