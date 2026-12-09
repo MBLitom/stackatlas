@@ -1,9 +1,9 @@
 {
   "name": "stackatlas",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "bin": {
-    "stackatlas": "./bin/cli.js"
+    "stackatlas": "bin/cli.js"
   },
   "files": [
     "dist",
