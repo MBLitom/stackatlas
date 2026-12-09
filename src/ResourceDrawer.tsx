@@ -32,16 +32,14 @@ function Links({ title, options, selected, onChange }: {
   )
 }
 
-export function ResourceDrawer({ resource, existing, preview, resources, today, close, save, remove, loadDemo }: {
+export function ResourceDrawer({ resource, existing, resources, today, close, save, remove }: {
   resource: Resource
   existing: boolean
-  preview: boolean
   resources: Resource[]
   today: string
   close: () => void
   save: (resource: Resource) => Promise<void>
   remove: (id: string) => Promise<void>
-  loadDemo: () => void
 }) {
   const [draft, setDraft] = useState(resource)
   const [error, setError] = useState('')
@@ -68,7 +66,7 @@ export function ResourceDrawer({ resource, existing, preview, resources, today, 
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (working || preview) return
+    if (working) return
     const result = resourceSchema.safeParse(draft.kind === 'domain' ? { ...draft, name: draft.name.trim().toLowerCase() } : draft)
     if (!result.success) {
       const issue = result.error.issues[0]
@@ -91,8 +89,7 @@ export function ResourceDrawer({ resource, existing, preview, resources, today, 
       {existing && <div className="drawer-meta"><Badge status={getStatus(resource, today)} /><span className="mono" title={draft.id}>{draft.id}</span></div>}
       <form className="drawer-form" onSubmit={submit}>
         <div className="drawer-body">
-          {preview && <div className="notice">You’re viewing the sample stack. Load it to make changes.</div>}
-          <fieldset className="form-fields" disabled={preview || working}>
+          <fieldset className="form-fields" disabled={working}>
             <Field label={draft.kind === 'domain' ? 'Domain name' : 'Name'}><input required maxLength={120} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder={draft.kind === 'domain' ? 'example.com' : undefined} /></Field>
             {draft.kind === 'domain' && <>
               <Field label="Registrar"><input required maxLength={120} value={draft.registrar} onChange={(event) => setDraft({ ...draft, registrar: event.target.value })} /></Field>
@@ -145,7 +142,7 @@ export function ResourceDrawer({ resource, existing, preview, resources, today, 
           {error && <p role="alert" className="form-error">{error}</p>}
         </div>
         <footer className="drawer-footer">
-          {preview ? <button type="button" className="button primary" onClick={loadDemo}>Load Demo Stack</button> : confirmDelete ? <>
+          {confirmDelete ? <>
             <span className="delete-text">Delete this resource and remove its links?</span>
             <button type="button" className="button" disabled={working} onClick={() => setConfirmDelete(false)}>Cancel</button>
             <button type="button" className="button danger" disabled={working} onClick={() => void perform(() => remove(draft.id))}>Delete</button>

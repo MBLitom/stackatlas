@@ -8,11 +8,13 @@ InfraCanvas maps the infrastructure behind independent projects. Follow a domain
 
 ## Try the demo
 
-1. Open [Topology](https://brunnojob.github.io/infracanvas/#topology) and click **Load Demo Stack** to save the sample workspace in your browser.
+New workspaces start empty. Use **Add resource** to enter your own infrastructure, or follow the demo walkthrough below.
+
+1. Open [Topology](https://brunnojob.github.io/infracanvas/#topology) and click **Load Demo Stack** in the top bar to save the sample workspace in your browser.
 2. Select any graph node to inspect or edit it. Follow a project from its public domain to its backing database and subscription.
 3. Visit [Domains & Subscriptions](https://brunnojob.github.io/infracanvas/#renewals) and export an `.ics` reminder. Use **Export JSON** to download a backup of the sample workspace.
 
-You can inspect the sample before saving it. Add your own first resource to start from scratch.
+InfraCanvas asks for confirmation before replacing an existing workspace with the sample.
 
 <details>
 <summary>Explore the workspace views</summary>

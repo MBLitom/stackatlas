@@ -70,7 +70,6 @@ export default function App() {
       return { workspace: undefined, error: true }
     }
   })
-  const [demo] = useState(makeDemo)
   const [view, setView] = useState(getView)
   const [graphMode, setGraphMode] = useState(getGraphMode)
   const [today, setToday] = useState(localDate)
@@ -81,9 +80,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
-  const isDemo = Boolean(query && !query.error && !query.workspace)
-  const savedResources = query?.workspace?.resources ?? emptyResources
-  const resources = isDemo ? demo : savedResources
+  const resources = query?.workspace?.resources ?? emptyResources
   const ready = Boolean(query && !query.error)
   const active = views[view]
 
@@ -102,10 +99,10 @@ export default function App() {
 
   useEffect(() => {
     if (permission !== 'granted') return
-    void checkReminders(savedResources, today).catch((error: unknown) => {
+    void checkReminders(resources, today).catch((error: unknown) => {
       console.warn('InfraCanvas could not display a renewal reminder.', error)
     })
-  }, [permission, savedResources, today])
+  }, [permission, resources, today])
 
   useEffect(() => {
     if (!toast) return
@@ -138,8 +135,9 @@ export default function App() {
 
   function loadDemo() {
     if (!ready || busy) return
-    if (savedResources.length) {
-      setConfirmation({ title: 'Load the demo stack?', detail: 'This replaces all saved resources with the example stack. Export JSON first to keep a backup.', label: 'Load Demo Stack', resources: demo, message: 'Demo stack loaded' })
+    const demo = makeDemo()
+    if (resources.length) {
+      setConfirmation({ title: 'Load the demo stack?', detail: 'This replaces all saved resources with the example stack. Export JSON first to keep a backup.', label: 'Replace workspace', resources: demo, message: 'Demo stack loaded' })
     } else {
       void replace(demo, 'Demo stack loaded')
     }
@@ -152,7 +150,7 @@ export default function App() {
 
     try {
       const imported = await readBackup(file)
-      if (savedResources.length) {
+      if (resources.length) {
         setConfirmation({ title: 'Import this backup?', detail: `The ${imported.length} resources in this file will replace your saved workspace.`, label: 'Import JSON', resources: imported, message: 'Workspace imported' })
       } else {
         await replace(imported, 'Workspace imported')
@@ -200,7 +198,7 @@ export default function App() {
           <div className="breadcrumb"><span>Workspace</span><ChevronRight size={13} /><strong>{active.label}</strong></div>
           <div className="top-actions">
             <button className="button demo-button" type="button" disabled={!ready || busy} onClick={loadDemo}><FlaskConical size={15} />Load Demo Stack</button>
-            <button className="button" type="button" disabled={!ready || busy} onClick={() => { exportWorkspace(resources); setToast({ message: isDemo ? 'Demo stack exported' : 'Workspace exported' }) }}><ArrowDownToLine size={15} />Export JSON</button>
+            <button className="button" type="button" disabled={!ready || busy} onClick={() => { exportWorkspace(resources); setToast({ message: 'Workspace exported' }) }}><ArrowDownToLine size={15} />Export JSON</button>
             <button className="button" type="button" disabled={!ready || busy} onClick={() => input.current?.click()}><ArrowUpToLine size={15} />Import JSON</button>
             <input ref={input} className="hidden" type="file" accept=".json,application/json" aria-label="Choose JSON backup" onChange={(event) => void importFile(event)} />
             <button className="button reset-button" type="button" disabled={!ready || busy} onClick={() => setConfirmation({ title: 'Reset the workspace?', detail: 'This clears all resources and reminder history in this browser. Export JSON first to keep a backup.', label: 'Reset workspace', resources: [], message: 'Workspace reset', destructive: true })}><RotateCcw size={14} />Reset</button>
@@ -209,7 +207,7 @@ export default function App() {
         <main id="main-content" className="main-content" tabIndex={-1}>
           <header className="page-header">
             <div>
-              <div className="page-heading"><h1>{active.title}</h1>{isDemo && <span className="sample-badge"><span />Demo preview</span>}</div>
+              <h1>{active.title}</h1>
               <p>{active.description}</p>
             </div>
             {ready && (view === 'projects' || view === 'databases'
@@ -220,7 +218,7 @@ export default function App() {
           {query?.error && <div className="panel notice" role="alert">IndexedDB could not open. Check your browser’s site storage settings and reload.</div>}
           {ready && view === 'topology' && <>
             <TopologyStats resources={resources} today={today} />
-            <Topology {...screenProps} mode={graphMode} setMode={changeMode} loadDemo={loadDemo} create={create} />
+            <Topology {...screenProps} mode={graphMode} setMode={changeMode} create={create} />
             <WorkspaceOverview {...screenProps} />
           </>}
           {ready && view === 'renewals' && <Renewals {...screenProps} create={create} notifications={permission} enableNotifications={() => void enableNotifications()} />}
@@ -228,11 +226,10 @@ export default function App() {
           {ready && view === 'databases' && <DatabaseMap {...screenProps} create={create} />}
         </main>
       </div>
-      {selection && <ResourceDrawer key={selection.resource.id} {...selection} preview={isDemo && selection.existing} resources={selection.existing ? resources : savedResources} today={today}
+      {selection && <ResourceDrawer key={selection.resource.id} {...selection} resources={resources} today={today}
         close={() => setSelection(null)}
         save={async (resource) => { await saveResource(resource, selection.existing); setSelection(null); setToast({ message: 'Resource saved' }) }}
-        remove={async (id) => { await deleteResource(id); setSelection(null); setToast({ message: 'Resource deleted' }) }}
-        loadDemo={loadDemo} />}
+        remove={async (id) => { await deleteResource(id); setSelection(null); setToast({ message: 'Resource deleted' }) }} />}
       {confirmation && <Modal close={() => { if (!busy) setConfirmation(null) }} labelledBy="confirm-heading">
         <header><h2 id="confirm-heading">{confirmation.title}</h2><CloseButton onClick={() => { if (!busy) setConfirmation(null) }} /></header>
         <p>{confirmation.detail}</p>

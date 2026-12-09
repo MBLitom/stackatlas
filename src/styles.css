@@ -54,7 +54,7 @@ h1, h2, h3, p { margin: 0; }
 .local-card strong, .local-card small { display: block; }
 .local-card strong { font-size: 11px; font-weight: 610; }
 .local-card small { display: flex; align-items: center; gap: 8px; margin-top: 3px; color: var(--muted); font: 10px var(--mono); }
-.local-dot, .sample-badge > span, .small-dot { width: 6px; height: 6px; display: inline-block; flex: 0 0 6px; border-radius: 50%; background: currentColor; }
+.local-dot, .small-dot { width: 6px; height: 6px; display: inline-block; flex: 0 0 6px; border-radius: 50%; background: currentColor; }
 .local-dot { color: var(--accent); box-shadow: 0 0 8px #51e2c280; }
 
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 70px; padding: 12px 29px; border-bottom: 1px solid var(--border); background: #0e1722; }
@@ -76,11 +76,8 @@ h1, h2, h3, p { margin: 0; }
 .main-content { display: grid; gap: 20px; max-width: 1740px; margin: 0 auto; padding: 29px 29px 40px; }
 .main-content:focus { outline: none; }
 .page-header { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-width: 0; padding-bottom: 2px; }
-.page-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-.page-heading h1 { font-size: clamp(23px, 2.25vw, 35px); line-height: 1.19; font-weight: 720; letter-spacing: -.042em; }
+.page-header h1 { font-size: clamp(23px, 2.25vw, 35px); line-height: 1.19; font-weight: 720; letter-spacing: -.042em; }
 .page-header p { color: var(--secondary); margin-top: 8px; font-size: 13px; line-height: 1.5; }
-.sample-badge { color: #a9bbd0; font: 10px var(--mono); display: inline-flex; align-items: center; gap: 6px; border: 1px solid #324155; background: #15202d; padding: 4px 7px; border-radius: 5px; white-space: nowrap; }
-.sample-badge > span { color: #a29afb; width: 5px; height: 5px; flex-basis: 5px; }
 .add-menu { position: relative; z-index: 6; }
 .add-menu summary { list-style: none; }
 .add-menu summary::-webkit-details-marker { display: none; }
@@ -290,7 +287,6 @@ button.node-tag:hover { color: var(--accent); border-color: #3e7976; }
   .top-actions svg { width: 12px; height: 12px; }
   .main-content { padding-inline: 10px; }
   .page-header { align-items: flex-start; flex-wrap: wrap; gap: 9px; }
-  .page-heading { gap: 6px; }
   .page-header p { font-size: 12px; }
   .stats-grid, .renewal-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .graph-legend > div { flex-wrap: wrap; gap: 4px; text-align: center; font-size: 9px; }

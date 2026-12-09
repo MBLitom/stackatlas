@@ -1,13 +1,13 @@
 {
   "name": "infracanvas",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "bin": {
     "infracanvas": "./bin/cli.js"
   },
   "files": [
     "dist",
-    "bin",
+    "bin/cli.js",
     "README.md",
     "package.json"
   ],

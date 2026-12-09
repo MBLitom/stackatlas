@@ -78,13 +78,12 @@ function GraphControls() {
   )
 }
 
-export function Topology({ resources, today, mode, setMode, inspect, loadDemo, create }: {
+export function Topology({ resources, today, mode, setMode, inspect, create }: {
   resources: Resource[]
   today: string
   mode: GraphMode
   setMode: (mode: GraphMode) => void
   inspect: (resource: Resource) => void
-  loadDemo: () => void
   create: (kind: ResourceKind) => void
 }) {
   const { nodes, edges } = useMemo(() => buildTopology(resources, today), [resources, today])
@@ -107,10 +106,7 @@ export function Topology({ resources, today, mode, setMode, inspect, loadDemo, c
         <div className="graph-empty">
           <EmptyState icon={<Network size={25} />} title="Your topology starts here">
             <p>Add a resource to begin mapping your infrastructure.</p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <button type="button" className="button primary" onClick={() => create('domain')}><Plus size={15} />Add a domain</button>
-              <button type="button" className="button" onClick={loadDemo}>Load Demo Stack</button>
-            </div>
+            <button type="button" className="button primary" onClick={() => create('domain')}><Plus size={15} />Add a domain</button>
           </EmptyState>
         </div>
       )}
