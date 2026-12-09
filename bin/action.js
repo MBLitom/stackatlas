@@ -1,0 +1,180 @@
+#!/usr/bin/env node
+
+import { appendFile, readFile } from 'node:fs/promises'
+import { parseArgs } from 'node:util'
+
+const dayMs = 86_400_000
+const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const text = (maximum, minimum = 0) => (value) => (
+  typeof value === 'string' && value.trim().length >= minimum && value.trim().length <= maximum
+)
+const id = (value) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value)
+const ids = (value) => Array.isArray(value) && value.every(id)
+const money = (value) => Number.isFinite(value) && value >= 0 && value <= 999_999_999
+const oneOf = (...choices) => (value) => choices.includes(value)
+const matches = (pattern) => (value) => typeof value === 'string' && pattern.test(value)
+const statuses = ['Paused', 'Critical']
+const date = (value) => {
+  if (!matches(/^\d{4}-\d{2}-\d{2}$/)(value)) return false
+  const time = Date.parse(value)
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value
+}
+const repository = (value) => {
+  if (!text(500)(value)) return false
+  if (!value.trim()) return true
+  try {
+    const url = new URL(value)
+    return oneOf('https:', 'http:')(url.protocol) && !url.username && !url.password && !url.search && !url.hash
+  } catch {
+    return false
+  }
+}
+
+const common = { id, name: text(120, 1), notes: text(3000) }
+const shapes = {
+  domain: {
+    ...common,
+    name: (value) => common.name(value) && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(value),
+    registrar: text(120, 1), expiresOn: date, autoRenew: (value) => typeof value === 'boolean',
+    annualCost: money, projectId: (value) => value === null || id(value),
+  },
+  project: {
+    ...common, status: oneOf('Synced', 'In progress', ...statuses), stack: text(160),
+    repository, nextSteps: text(3000), databaseIds: ids, subscriptionIds: ids,
+  },
+  database: {
+    ...common, engine: oneOf('PostgreSQL', 'Supabase', 'SQLite', 'MongoDB', 'MySQL', 'Redis', 'MariaDB', 'Other'),
+    environment: oneOf('Prod', 'Staging', 'Local'), status: oneOf('Healthy', ...statuses), subscriptionIds: ids,
+  },
+  subscription: { ...common, provider: text(120, 1), cycle: oneOf('Monthly', 'Annual'), amount: money, billsOn: date },
+}
+
+function checkFields(value, fields, path) {
+  if (!object(value)) throw new Error(`${path} must be an object.`)
+  for (const key of Object.keys(value)) {
+    if (!Object.hasOwn(fields, key)) throw new Error(`${path} contains an unexpected field.`)
+  }
+  for (const [key, valid] of Object.entries(fields)) {
+    if (!valid(value[key])) throw new Error(`${path}.${key} is missing or invalid.`)
+  }
+}
+
+function validate(data) {
+  checkFields(data, {
+    format: matches(/^[a-z0-9-]{1,64}$/),
+    version: oneOf(1),
+    exportedAt: (value) => matches(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/)(value)
+      && date(value.slice(0, 10)) && Number.isFinite(Date.parse(value)),
+    resources: Array.isArray,
+  }, 'workspace')
+
+  const indexed = new Map()
+  for (const [index, resource] of data.resources.entries()) {
+    const path = `resources[${index}]`
+    if (!object(resource) || !Object.hasOwn(shapes, resource.kind)) throw new Error(`${path}.kind is missing or invalid.`)
+    checkFields(resource, { ...shapes[resource.kind], kind: oneOf(resource.kind) }, path)
+    if (indexed.has(resource.id)) throw new Error(`${path}.id is duplicated.`)
+    indexed.set(resource.id, resource)
+  }
+
+  const checkLinks = (links, kind, path) => {
+    if (new Set(links).size !== links.length || links.some((link) => indexed.get(link)?.kind !== kind)) {
+      throw new Error(`${path} must point to distinct ${kind} records in the workspace.`)
+    }
+  }
+  data.resources.forEach((resource, index) => {
+    if (resource.kind === 'domain' && resource.projectId) checkLinks([resource.projectId], 'project', `resources[${index}].projectId`)
+    if (resource.kind === 'project') checkLinks(resource.databaseIds, 'database', `resources[${index}].databaseIds`)
+    if (resource.kind === 'project' || resource.kind === 'database') {
+      checkLinks(resource.subscriptionIds, 'subscription', `resources[${index}].subscriptionIds`)
+    }
+  })
+  return indexed
+}
+
+function summarize(indexed, warnDays) {
+  const counts = { domain: 0, project: 0, database: 0, subscription: 0 }
+  const linkedSubscriptions = new Set()
+  const warnings = []
+  const today = Date.parse(new Date().toISOString().slice(0, 10))
+  const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+
+  for (const resource of indexed.values()) {
+    counts[resource.kind] += 1
+    if (resource.kind === 'project') {
+      resource.subscriptionIds.forEach((subscription) => linkedSubscriptions.add(subscription))
+      for (const database of resource.databaseIds) {
+        indexed.get(database).subscriptionIds.forEach((subscription) => linkedSubscriptions.add(subscription))
+      }
+    }
+    if (resource.kind === 'domain') {
+      const days = (Date.parse(resource.expiresOn) - today) / dayMs
+      if (days <= warnDays) {
+        const when = days < 0 ? `expired ${-days} day(s) ago` : `expires in ${days} day(s)`
+        warnings.push(`${resource.name} ${when} (${resource.expiresOn}).`)
+      }
+      if (resource.annualCost > 0 && resource.projectId === null) {
+        warnings.push(`${resource.name} costs ${dollars.format(resource.annualCost)} annually and has no linked project.`)
+      }
+    }
+  }
+
+  for (const resource of indexed.values()) {
+    if (resource.kind === 'subscription' && resource.amount > 0 && !linkedSubscriptions.has(resource.id)) {
+      warnings.push(`${resource.name} costs ${dollars.format(resource.amount)} per ${resource.cycle === 'Monthly' ? 'month' : 'year'} and has no linked project.`)
+    }
+  }
+
+  return { counts, warnings }
+}
+
+const escapeCommand = (value) => value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')
+const escapeMarkdown = (value) => value.replace(/[\r\n]+/g, ' ').replace(/[&<>"\x60\\*_\[\]~|!]/g, (character) => `&#${character.codePointAt(0)};`)
+
+async function writeSummary(markdown) {
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown)
+}
+
+async function main() {
+  const { values, positionals } = parseArgs({
+    options: { 'warn-days': { type: 'string', default: '30' } },
+    allowPositionals: true,
+  })
+  if (positionals.length > 1) throw new Error('Provide one workspace JSON path.')
+  const warnDays = Number(values['warn-days'])
+  if (!/^\d+$/.test(values['warn-days']) || !Number.isSafeInteger(warnDays)) {
+    throw new Error('--warn-days must be a nonnegative integer.')
+  }
+  const file = positionals[0] ?? 'stackatlas-workspace.json'
+  const content = await readFile(file, 'utf8')
+  let data
+  try { data = JSON.parse(content) } catch { throw new Error('The workspace must contain valid JSON.') }
+  const { counts, warnings } = summarize(validate(data), warnDays)
+  for (const warning of warnings) {
+    if (process.env.GITHUB_ACTIONS) console.log(`::warning title=StackAtlas::${escapeCommand(warning)}`)
+    else console.warn(warning)
+  }
+
+  const summary = [
+    '## StackAtlas workspace',
+    '',
+    '| Domains | Projects | Databases | Subscriptions |',
+    '| ---: | ---: | ---: | ---: |',
+    `| ${counts.domain} | ${counts.project} | ${counts.database} | ${counts.subscription} |`,
+    '',
+    `### Warnings (${warnings.length})`,
+    '',
+    ...(warnings.length ? warnings.map((warning) => `- ${escapeMarkdown(warning)}`) : ['No upcoming renewals or unlinked recurring costs.']),
+    '',
+    '',
+  ].join('\n')
+  await writeSummary(summary)
+  if (!process.env.GITHUB_STEP_SUMMARY) console.log(summary)
+}
+
+main().catch(async (error) => {
+  const message = `Workspace validation failed. ${error.message}`
+  console.error(process.env.GITHUB_ACTIONS ? `::error title=StackAtlas::${escapeCommand(message)}` : message)
+  process.exitCode = 1
+  await writeSummary(`## StackAtlas workspace\n\n${escapeMarkdown(message)}\n`).catch(() => {})
+})

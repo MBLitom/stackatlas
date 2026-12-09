@@ -24,8 +24,8 @@ export default defineConfig({
         start_url: './',
         scope: './',
         display: 'standalone',
-        theme_color: '#0b1119',
-        background_color: '#0b1119',
+        theme_color: '#161922',
+        background_color: '#161922',
         icons: [{ src: './mark.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
       },
       workbox: {

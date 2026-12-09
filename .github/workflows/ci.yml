@@ -19,3 +19,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Create an empty workspace backup
+        run: printf '%s\n' '{"format":"stackatlas","version":1,"exportedAt":"2026-01-01T00:00:00Z","resources":[]}' > "$RUNNER_TEMP/stackatlas-workspace.json"
+      - name: Check the workspace with the local action
+        uses: ./
+        with:
+          workspace: ${{ runner.temp }}/stackatlas-workspace.json

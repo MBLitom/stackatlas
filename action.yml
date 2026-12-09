@@ -1,0 +1,21 @@
+name: StackAtlas Workspace Check
+description: Validate a StackAtlas backup and flag domain renewals and unlinked infrastructure costs.
+branding:
+  icon: globe
+  color: blue
+inputs:
+  workspace:
+    description: Path to a StackAtlas version 1 workspace JSON export.
+    default: stackatlas-workspace.json
+  warn-days:
+    description: Days before expiration to flag a domain.
+    default: '30'
+runs:
+  using: composite
+  steps:
+    - name: Validate StackAtlas workspace
+      shell: bash
+      env:
+        STACKATLAS_WORKSPACE: ${{ inputs.workspace }}
+        STACKATLAS_WARN_DAYS: ${{ inputs.warn-days }}
+      run: node "$GITHUB_ACTION_PATH/bin/action.js" --warn-days "$STACKATLAS_WARN_DAYS" -- "$STACKATLAS_WORKSPACE"

@@ -1,6 +1,6 @@
 {
   "name": "stackatlas",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "bin": {
     "stackatlas": "bin/cli.js"
@@ -19,21 +19,26 @@
   },
   "homepage": "https://brunnojob.github.io/stackatlas/",
   "keywords": [
-    "local-first",
-    "argocd",
-    "developer-tools",
+    "argo-cd",
+    "cli",
     "dashboard",
-    "indexeddb",
-    "react",
-    "typescript",
-    "tailwindcss",
-    "react-flow",
-    "domain-management",
-    "subscription-tracker",
-    "zero-backend",
-    "open-source",
+    "database-diagram",
+    "developer-tools",
     "devops",
-    "show-hn"
+    "domain-management",
+    "github-actions",
+    "github-marketplace",
+    "indexeddb",
+    "infrastructure",
+    "local-first",
+    "localhost",
+    "nodejs",
+    "open-source",
+    "privacy",
+    "react",
+    "self-hosted",
+    "topology",
+    "typescript"
   ],
   "engines": {
     "node": ">=22.12.0"

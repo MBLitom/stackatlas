@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Translator } from './i18n'
 
 const dayMs = 86_400_000
 const idSchema = z.string().trim().regex(/^[a-zA-Z0-9_-]{1,100}$/)
@@ -78,12 +79,12 @@ export type Status = Project['status'] | Database['status'] | 'Expiring soon'
 
 export const resourceKinds = ['domain', 'project', 'database', 'subscription'] as const
 
-export const kindLabels: Record<ResourceKind, { name: string; plural: string; graph: string }> = {
-  domain: { name: 'Domain', plural: 'Domains', graph: 'Domains' },
-  project: { name: 'Project', plural: 'Projects', graph: 'Projects' },
-  database: { name: 'Database', plural: 'Databases', graph: 'Databases' },
-  subscription: { name: 'Subscription', plural: 'Subscriptions', graph: 'Infra / Subscriptions' },
-}
+export const kindLabels = {
+  domain: { name: 'Domain', plural: 'Domains', graph: 'Domains', add: 'Add domain', create: 'New domain' },
+  project: { name: 'Project', plural: 'Projects', graph: 'Projects', add: 'Add project', create: 'New project' },
+  database: { name: 'Database', plural: 'Databases', graph: 'Databases', add: 'Add database', create: 'New database' },
+  subscription: { name: 'Subscription', plural: 'Subscriptions', graph: 'Infra / Subscriptions', add: 'Add subscription', create: 'New subscription' },
+} as const satisfies Record<ResourceKind, { name: string; plural: string; graph: string; add: string; create: string }>
 
 export const exportSchema = z.strictObject({
   // The producer name can change independently of the backup structure.
@@ -100,7 +101,7 @@ export const exportSchema = z.strictObject({
   resources.forEach((resource, index) => {
     const checkLinks = (ids: string[], kind: ResourceKind, field: string) => {
       if (new Set(ids).size !== ids.length || ids.some((id) => byId.get(id)?.kind !== kind)) {
-        context.addIssue({ code: 'custom', path: ['resources', index, field], message: `Links must reference unique ${kindLabels[kind].plural.toLowerCase()} in the file.` })
+        context.addIssue({ code: 'custom', path: ['resources', index, field], message: 'Links must reference distinct resources of the expected kind.' })
       }
     }
 
@@ -139,31 +140,6 @@ export function getStatus(resource: Resource, today: string): Status {
   return 'Healthy'
 }
 
-export function resourceSubtitle(resource: Resource) {
-  switch (resource.kind) {
-    case 'domain': return resource.registrar
-    case 'project': return resource.stack || 'Project'
-    case 'database': return `${resource.engine} · ${resource.environment}`
-    case 'subscription': return `${resource.provider} · ${resource.cycle}`
-  }
-}
-
-const moneyFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-
-export function formatMoney(amount: number) {
-  return moneyFormat.format(amount)
-}
-
-export function formatDate(date: string) {
-  return dateFormat.format(new Date(date))
-}
-
-export function renewalTiming(days: number) {
-  if (days === 0) return 'Due today'
-  return days < 0 ? `${Math.abs(days)}d overdue` : `In ${days}d`
-}
-
 export function makeResource(kind: ResourceKind, today: string): Resource {
   const common = { id: crypto.randomUUID(), name: '', notes: '' }
   switch (kind) {
@@ -174,7 +150,7 @@ export function makeResource(kind: ResourceKind, today: string): Resource {
   }
 }
 
-export function makeDemo(): Resource[] {
+export function makeDemo(t: Translator): Resource[] {
   function dateIn(days: number) {
     const date = new Date()
     date.setDate(date.getDate() + days)
@@ -182,17 +158,17 @@ export function makeDemo(): Resource[] {
   }
 
   return [
-    { kind: 'domain', id: 'domain-orbit', name: 'orbitkit.dev', registrar: 'Cloudflare', expiresOn: dateIn(70), annualCost: 18, autoRenew: true, projectId: 'project-orbit', notes: 'Public API and documentation domain.' },
-    { kind: 'domain', id: 'domain-relay', name: 'pixelrelay.io', registrar: 'Porkbun', expiresOn: dateIn(9), annualCost: 35, autoRenew: false, projectId: 'project-relay', notes: 'Review the .io renewal before the next release.' },
-    { kind: 'domain', id: 'domain-ship', name: 'shiplog.app', registrar: 'Namecheap', expiresOn: dateIn(110), annualCost: 17, autoRenew: true, projectId: 'project-ship', notes: 'Landing page and changelog.' },
-    { kind: 'project', id: 'project-orbit', name: 'orbit-api', status: 'Synced', stack: 'Next.js · TypeScript', repository: 'https://github.com/example/orbit-api', databaseIds: ['database-orbit'], subscriptionIds: [], nextSteps: 'Review indexes before the next production rollout.', notes: 'Main API for the OrbitKit workspace.' },
-    { kind: 'project', id: 'project-relay', name: 'pixelrelay-web', status: 'In progress', stack: 'React · Vite', repository: 'https://github.com/example/pixelrelay-web', databaseIds: ['database-relay'], subscriptionIds: [], nextSteps: 'Ship the staging preview and test webhook retries.', notes: 'Frontend for the image delivery pipeline.' },
-    { kind: 'project', id: 'project-ship', name: 'shiplog-worker', status: 'Paused', stack: 'Node.js · TypeScript', repository: 'https://github.com/example/shiplog-worker', databaseIds: ['database-ship', 'database-relay'], subscriptionIds: [], nextSteps: 'Resume work after the export format is finalized.', notes: 'Background job for changelog snapshots.' },
-    { kind: 'database', id: 'database-orbit', name: 'orbit-prod', engine: 'Supabase', environment: 'Prod', status: 'Healthy', subscriptionIds: ['sub-supabase'], notes: 'Primary PostgreSQL instance.' },
-    { kind: 'database', id: 'database-relay', name: 'relay-cache', engine: 'Redis', environment: 'Staging', status: 'Healthy', subscriptionIds: ['sub-fly'], notes: 'Shared staging cache and job queue.' },
-    { kind: 'database', id: 'database-ship', name: 'shiplog-local', engine: 'SQLite', environment: 'Local', status: 'Healthy', subscriptionIds: ['sub-backblaze'], notes: 'Local snapshots with an object-storage backup.' },
-    { kind: 'subscription', id: 'sub-supabase', name: 'Supabase Pro', provider: 'Supabase', cycle: 'Monthly', amount: 25, billsOn: dateIn(18), notes: 'Managed database and daily backups.' },
-    { kind: 'subscription', id: 'sub-fly', name: 'Fly.io', provider: 'Fly.io', cycle: 'Monthly', amount: 12, billsOn: dateIn(3), notes: 'Compute and Redis for staging.' },
-    { kind: 'subscription', id: 'sub-backblaze', name: 'Backblaze B2', provider: 'Backblaze', cycle: 'Monthly', amount: 6, billsOn: dateIn(25), notes: 'Snapshot storage.' },
+    { kind: 'domain', id: 'domain-orbit', name: 'orbitkit.dev', registrar: 'Cloudflare', expiresOn: dateIn(70), annualCost: 18, autoRenew: true, projectId: 'project-orbit', notes: t('Public API and documentation domain.') },
+    { kind: 'domain', id: 'domain-relay', name: 'pixelrelay.io', registrar: 'Porkbun', expiresOn: dateIn(9), annualCost: 35, autoRenew: false, projectId: 'project-relay', notes: t('Review the .io renewal before the next release.') },
+    { kind: 'domain', id: 'domain-ship', name: 'shiplog.app', registrar: 'Namecheap', expiresOn: dateIn(110), annualCost: 17, autoRenew: true, projectId: 'project-ship', notes: t('Landing page and changelog.') },
+    { kind: 'project', id: 'project-orbit', name: 'orbit-api', status: 'Synced', stack: 'Next.js · TypeScript', repository: 'https://github.com/example/orbit-api', databaseIds: ['database-orbit'], subscriptionIds: [], nextSteps: t('Review indexes before the next production rollout.'), notes: t('Main API for the OrbitKit workspace.') },
+    { kind: 'project', id: 'project-relay', name: 'pixelrelay-web', status: 'In progress', stack: 'React · Vite', repository: 'https://github.com/example/pixelrelay-web', databaseIds: ['database-relay'], subscriptionIds: [], nextSteps: t('Ship the staging preview and test webhook retries.'), notes: t('Frontend for the image delivery pipeline.') },
+    { kind: 'project', id: 'project-ship', name: 'shiplog-worker', status: 'Paused', stack: 'Node.js · TypeScript', repository: 'https://github.com/example/shiplog-worker', databaseIds: ['database-ship', 'database-relay'], subscriptionIds: [], nextSteps: t('Resume work after the export format is finalized.'), notes: t('Background job for changelog snapshots.') },
+    { kind: 'database', id: 'database-orbit', name: 'orbit-prod', engine: 'Supabase', environment: 'Prod', status: 'Healthy', subscriptionIds: ['sub-supabase'], notes: t('Primary PostgreSQL instance.') },
+    { kind: 'database', id: 'database-relay', name: 'relay-cache', engine: 'Redis', environment: 'Staging', status: 'Healthy', subscriptionIds: ['sub-fly'], notes: t('Shared staging cache and job queue.') },
+    { kind: 'database', id: 'database-ship', name: 'shiplog-local', engine: 'SQLite', environment: 'Local', status: 'Healthy', subscriptionIds: ['sub-backblaze'], notes: t('Local snapshots with an object-storage backup.') },
+    { kind: 'subscription', id: 'sub-supabase', name: 'Supabase Pro', provider: 'Supabase', cycle: 'Monthly', amount: 25, billsOn: dateIn(18), notes: t('Managed database and daily backups.') },
+    { kind: 'subscription', id: 'sub-fly', name: 'Fly.io', provider: 'Fly.io', cycle: 'Monthly', amount: 12, billsOn: dateIn(3), notes: t('Compute and Redis for staging.') },
+    { kind: 'subscription', id: 'sub-backblaze', name: 'Backblaze B2', provider: 'Backblaze', cycle: 'Monthly', amount: 6, billsOn: dateIn(25), notes: t('Snapshot storage.') },
   ]
 }
