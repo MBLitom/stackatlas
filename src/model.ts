@@ -86,7 +86,8 @@ export const kindLabels: Record<ResourceKind, { name: string; plural: string; gr
 }
 
 export const exportSchema = z.strictObject({
-  format: z.literal('infracanvas'),
+  // The producer name can change independently of the backup structure.
+  format: z.string().regex(/^[a-z0-9-]{1,64}$/),
   version: z.literal(1),
   exportedAt: z.iso.datetime(),
   resources: z.array(resourceSchema),

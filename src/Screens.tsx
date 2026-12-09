@@ -76,7 +76,7 @@ export function Renewals({ resources, today, inspect, create, notifications, ena
   const annual = entries.reduce((sum, resource) => sum + (resource.kind === 'domain' ? resource.annualCost : resource.amount * (resource.cycle === 'Monthly' ? 12 : 1)), 0)
   const due = entries.filter((resource) => daysUntil(renewalDate(resource), today) <= 14)
   const note = {
-    granted: 'On · checks while InfraCanvas is open',
+    granted: 'On · checks while StackAtlas is open',
     denied: 'Blocked in browser settings',
     unsupported: 'Unavailable in this browser',
     default: 'Alerts for the next 7 days while the app is open',

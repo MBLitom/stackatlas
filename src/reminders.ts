@@ -16,7 +16,7 @@ export async function checkReminders(resources: Resource[], today: string) {
     const key = `${today}:${resource.id}:${renewalDate(resource)}`
     if (!await claimReminder(key, today)) continue
 
-    const title = `InfraCanvas · ${resource.name}`
+    const title = `StackAtlas · ${resource.name}`
     const options = { body: renewalTiming(daysUntil(renewalDate(resource), today)), tag: key, icon: `${import.meta.env.BASE_URL}mark.svg` }
     try {
       if (registration?.active) await registration.showNotification(title, options)

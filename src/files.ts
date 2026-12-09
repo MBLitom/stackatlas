@@ -12,8 +12,8 @@ function download(content: string, name: string, type: string) {
 }
 
 export function exportWorkspace(resources: Resource[]) {
-  const content = { format: 'infracanvas', version: 1, exportedAt: new Date().toISOString(), resources }
-  download(JSON.stringify(content, null, 2), `infracanvas-${localDate()}.json`, 'application/json')
+  const content = { format: 'stackatlas', version: 1, exportedAt: new Date().toISOString(), resources }
+  download(JSON.stringify(content, null, 2), `stackatlas-${localDate()}.json`, 'application/json')
 }
 
 export async function readBackup(file: File) {
@@ -52,14 +52,14 @@ export function exportReminder(resource: Renewal) {
   const calendar = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//InfraCanvas//Renewals//EN',
+    'PRODID:-//StackAtlas//Renewals//EN',
     'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
-    `UID:${resource.id}-${date}@infracanvas.local`,
+    `UID:${resource.id}-${date}@stackatlas.local`,
     `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${date}`,
     `SUMMARY:${summary}`,
-    `DESCRIPTION:${escapeCalendar(resource.notes || 'Renewal tracked in InfraCanvas.')}`,
+    `DESCRIPTION:${escapeCalendar(resource.notes || 'Renewal tracked in StackAtlas.')}`,
     'BEGIN:VALARM',
     'ACTION:DISPLAY',
     'TRIGGER:-P7D',
@@ -68,5 +68,5 @@ export function exportReminder(resource: Renewal) {
     'END:VEVENT',
     'END:VCALENDAR',
   ].map(foldCalendar).join('\r\n')
-  download(`${calendar}\r\n`, `infracanvas-${resource.id}.ics`, 'text/calendar;charset=utf-8')
+  download(`${calendar}\r\n`, `stackatlas-${resource.id}.ics`, 'text/calendar;charset=utf-8')
 }

@@ -3,13 +3,12 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createReadStream } from 'node:fs'
-import { realpath, stat } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-const pagesPrefix = '/infracanvas'
 const loopbackHosts = ['127.0.0.1', '::1']
 const unavailableHostCodes = ['EADDRNOTAVAIL', 'EAFNOSUPPORT', 'EPROTONOSUPPORT']
 const contentTypes = {
@@ -18,6 +17,7 @@ const contentTypes = {
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
 }
@@ -56,15 +56,11 @@ async function serve(request, response, directory) {
     return
   }
 
-  // The same build uses a path prefix on GitHub Pages.
-  if (pathname === pagesPrefix || pathname.startsWith(`${pagesPrefix}/`)) {
-    pathname = pathname.slice(pagesPrefix.length) || '/'
-  }
-
   let requestedPath = pathname === '/' ? '/index.html' : pathname
   let file = await findFile(directory, requestedPath)
+  const useFallback = !file && !extname(pathname) && !pathname.startsWith('/assets/')
 
-  if (!file && !extname(pathname) && !pathname.startsWith('/assets/')) {
+  if (useFallback) {
     requestedPath = '/index.html'
     file = await findFile(directory, requestedPath)
   }
@@ -74,14 +70,24 @@ async function serve(request, response, directory) {
     return
   }
 
+  // Resolve relative build assets from the server root on deep routes.
+  const fallbackPage = useFallback
+    ? Buffer.from((await readFile(file.target, 'utf8')).replace('<head>', '<head><base href="/">'))
+    : undefined
+
   response.writeHead(200, {
     'Content-Type': contentTypes[extname(requestedPath)] ?? 'application/octet-stream',
-    'Content-Length': file.size,
+    'Content-Length': fallbackPage?.length ?? file.size,
     'X-Content-Type-Options': 'nosniff',
   })
 
   if (request.method === 'HEAD') {
     response.end()
+    return
+  }
+
+  if (fallbackPage) {
+    response.end(fallbackPage)
     return
   }
 
@@ -139,7 +145,7 @@ async function main() {
   })
 
   if (values.help) {
-    console.log('Usage: infracanvas [--port <port>] [--no-open]\n\nServes the bundled app on localhost. Default port: 4173.')
+    console.log('Usage: stackatlas [--port <port>] [--no-open]\n\nServes the bundled app on localhost. Default port: 4173.')
     return
   }
 
@@ -150,22 +156,22 @@ async function main() {
 
   const directory = await realpath(fileURLToPath(new URL('../dist/', import.meta.url))).catch(() => null)
   if (!directory || !await findFile(directory, '/index.html')) {
-    throw new Error('The InfraCanvas build is missing. Run npm run build in a source checkout or reinstall the npm package.')
+    throw new Error('The StackAtlas build is missing. Run npm run build in a source checkout or reinstall the npm package.')
   }
 
   const actualPort = await listenFrom(port, (request, response) => {
     serve(request, response, directory).catch((error) => {
       if (response.headersSent) response.destroy(error)
-      else response.writeHead(500).end('Unable to read InfraCanvas files.')
+      else response.writeHead(500).end('Unable to read StackAtlas files.')
     })
   })
 
   const url = `http://localhost:${actualPort}`
-  console.log(`InfraCanvas is running at ${url}`)
+  console.log(`StackAtlas is running at ${url}`)
   if (!values['no-open']) openBrowser(url)
 }
 
 main().catch((error) => {
-  console.error(`InfraCanvas: ${error.message}`)
+  console.error(`StackAtlas: ${error.message}`)
   process.exitCode = 1
 })

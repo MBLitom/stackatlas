@@ -16,7 +16,7 @@ class CanvasDatabase extends Dexie {
   reminders!: Table<ReminderReceipt, string>
 
   constructor() {
-    super('infracanvas')
+    super('stackatlas')
     this.version(1).stores({ workspace: 'id', reminders: 'key, day' })
   }
 }
@@ -29,7 +29,7 @@ export function readWorkspace() {
 
 function validatedResources(resources: Resource[]) {
   return exportSchema.parse({
-    format: 'infracanvas',
+    format: 'stackatlas',
     version: 1,
     exportedAt: new Date().toISOString(),
     resources,

@@ -26,7 +26,7 @@ function getView(): View {
 
 function getGraphMode(): GraphMode {
   try {
-    const saved = localStorage.getItem('infracanvas:graph-mode')
+    const saved = localStorage.getItem('stackatlas:graph-mode')
     if (saved === 'list' || saved === 'graph') return saved
   } catch {
     // Choose the default view when layout preferences are unavailable.
@@ -100,7 +100,7 @@ export default function App() {
   useEffect(() => {
     if (permission !== 'granted') return
     void checkReminders(resources, today).catch((error: unknown) => {
-      console.warn('InfraCanvas could not display a renewal reminder.', error)
+      console.warn('StackAtlas could not display a renewal reminder.', error)
     })
   }, [permission, resources, today])
 
@@ -113,7 +113,7 @@ export default function App() {
   function changeMode(mode: GraphMode) {
     setGraphMode(mode)
     try {
-      localStorage.setItem('infracanvas:graph-mode', mode)
+      localStorage.setItem('stackatlas:graph-mode', mode)
     } catch {
       // The view remains usable when the browser blocks layout preferences.
     }
@@ -179,7 +179,7 @@ export default function App() {
       <aside className="sidebar">
         <a href="#topology" className="brand">
           <img src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width="36" height="36" />
-          <div><span>InfraCanvas</span><small>LOCAL CONTROL PLANE</small></div>
+          <div><span>StackAtlas</span><small>LOCAL CONTROL PLANE</small></div>
         </a>
         <nav aria-label="Workspace" className="workspace-nav">
           <div className="nav-label">Workspace</div>
@@ -189,7 +189,7 @@ export default function App() {
           })}
         </nav>
         <div className="sidebar-footer">
-          <a className="source-link" href="https://github.com/brunnojob/infracanvas" target="_blank" rel="noreferrer">View on GitHub <ArrowUpRight size={14} /></a>
+          <a className="source-link" href="https://github.com/brunnojob/stackatlas" target="_blank" rel="noreferrer">View on GitHub <ArrowUpRight size={14} /></a>
           <div className="local-card"><HardDrive size={16} /><div><strong>Browser storage</strong><small>IndexedDB <span className="local-dot" /></small></div></div>
         </div>
       </aside>

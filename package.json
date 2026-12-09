@@ -1,9 +1,9 @@
 {
-  "name": "infracanvas",
-  "version": "0.1.2",
+  "name": "stackatlas",
+  "version": "0.1.0",
   "type": "module",
   "bin": {
-    "infracanvas": "bin/cli.js"
+    "stackatlas": "./bin/cli.js"
   },
   "files": [
     "dist",
@@ -12,12 +12,12 @@
     "package.json"
   ],
   "license": "MIT",
-  "description": "A local-first control plane for domains, subscriptions, databases and active projects.",
+  "description": "Local-first infrastructure & dependency topology canvas for developers",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/brunnojob/infracanvas.git"
+    "url": "git+https://github.com/brunnojob/stackatlas.git"
   },
-  "homepage": "https://brunnojob.github.io/infracanvas/",
+  "homepage": "https://brunnojob.github.io/stackatlas/",
   "keywords": [
     "local-first",
     "argocd",
