@@ -24,6 +24,25 @@ StackAtlas is an Argo CD-inspired topology canvas for domains, projects, databas
 
 Follow a domain to the project it serves, see which databases each project uses, and trace the subscriptions that keep those resources running. New workspaces start empty. **Load Demo Stack** in the header adds example data and asks before replacing saved records.
 
+## Quick start
+
+```sh
+npx stackatlas
+```
+
+Requires Node.js 22.12 or later. StackAtlas opens your browser at `http://localhost:4173` and uses the next free loopback port if 4173 is occupied.
+
+<details>
+<summary><strong>CLI options</strong></summary>
+
+Use `--port` to set the starting port and `--no-open` to skip opening the browser.
+
+```sh
+npx stackatlas --port 4300 --no-open
+```
+
+</details>
+
 ## Live Previews
 
 **Dashboard, themes, and languages**
@@ -33,23 +52,6 @@ Follow a domain to the project it serves, see which databases each project uses,
 **From topology to JSON backup**
 
 ![StackAtlas on localhost adding a domain, inspecting its linked project, database, and subscription, and exporting JSON](docs/assets/preview-workflow.gif)
-
-<details open>
-<summary><strong>Quick Start</strong></summary>
-
-Use Node.js 22.12 or later.
-
-```sh
-npx stackatlas
-```
-
-StackAtlas opens your browser at `http://localhost:4173` and moves to the next free loopback port if 4173 is occupied. To set the starting port and launch without opening the browser, run the command below.
-
-```sh
-npx stackatlas --port 4300 --no-open
-```
-
-</details>
 
 <details>
 <summary><strong>Themes &amp; Languages</strong></summary>
