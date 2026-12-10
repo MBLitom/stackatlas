@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDownToLine, ArrowUpRight, ArrowUpToLine, CalendarDays, Check, ChevronDown, ChevronRight, Database, FlaskConical, FolderKanban, HardDrive, Languages, Network, Plus, RotateCcw, Search, SunMoon } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpRight, ArrowUpToLine, CalendarDays, Check, ChevronDown, ChevronRight, Database, FlaskConical, FolderKanban, HardDrive, Keyboard, Languages, Network, Plus, RotateCcw, Search, SunMoon } from 'lucide-react'
 import { appendWorkspaceResources, deleteResource, duplicateProject, initializeWorkspace, readWorkspace, replaceWorkspace, saveResource, setWorkspaceCurrency } from './storage'
 import { defaultCurrency, kindLabels, localDate, makeResource, resourceKinds, type Currency, type Project, type Resource, type ResourceKind } from './model'
 import { makeDemo } from './demo'
@@ -16,6 +16,7 @@ import { formatHandoff } from './handoff'
 import { QuickContext } from './ProjectContext'
 import { ResourceDrawer } from './ResourceDrawer'
 import { CloseButton, KindIcon, Modal } from './ui'
+import { shortcutGuide, viewShortcuts, workspaceShortcut } from './shortcuts'
 
 const CommandPalette = lazy(() => import('./CommandPalette'))
 
@@ -28,6 +29,7 @@ const views = {
 type View = keyof typeof views
 const themeLabels = { light: 'Light', matte: 'Matte', black: 'Obsidian Black' } as const
 const emptyResources: Resource[] = []
+const shortcutPreference = 'stackatlas:single-key-shortcuts'
 type WorkspaceQuery = { workspace: Awaited<ReturnType<typeof readWorkspace>>; error: boolean }
 type WorkspaceReplacement = Parameters<typeof replaceWorkspace>[0]
 
@@ -100,12 +102,16 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
   const [toast, setToast] = useState<{ message: Message; error?: boolean; backupError?: unknown } | null>(null)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  const [singleKeyShortcuts, setSingleKeyShortcuts] = useState(() => {
+    try { return localStorage.getItem(shortcutPreference) !== 'off' } catch { return true }
+  })
   const [showTemplates, setShowTemplates] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   const resources = query?.workspace?.resources ?? emptyResources
   const ready = Boolean(query?.workspace && !query.error)
-  const canSearch = ready && !busy && !selection && !quickLog && !showTemplates && !confirmation
+  const canSearch = ready && !busy && !selection && !quickLog && !showTemplates && !confirmation && !showShortcuts
   const today = localDate(new Date(now))
   const active = views[view]
 
@@ -127,6 +133,25 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [canSearch])
+
+  useEffect(() => {
+    if (!canSearch || commandPaletteOpen || !singleKeyShortcuts) return
+    const handleShortcut = (event: KeyboardEvent) => {
+      const key = workspaceShortcut(event, document.querySelector('dialog[open]') !== null, singleKeyShortcuts)
+      if (!key) return
+      event.preventDefault()
+      if (key === '/') setCommandPaletteOpen(true)
+      else if (key === '?') setShowShortcuts(true)
+      else {
+        setViewFocus(null)
+        window.location.hash = key === 'N' ? 'projects' : viewShortcuts[key]
+        if (key === 'N') setSelection({ resource: makeResource('project', today), existing: false })
+        else document.getElementById('main-content')?.focus({ preventScroll: true })
+      }
+    }
+    window.addEventListener('keydown', handleShortcut)
+    return () => window.removeEventListener('keydown', handleShortcut)
+  }, [canSearch, commandPaletteOpen, singleKeyShortcuts, today])
 
   useEffect(() => {
     const updateContext = () => { setNow(Date.now()); setPermission(notificationPermission()) }
@@ -323,6 +348,10 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
               aria-label={t('Quick search')} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
               <Search size={14} aria-hidden /><span>{t('Search')}</span><kbd className="kbd mono" aria-hidden>⌘/Ctrl+K</kbd>
             </button>
+            <button type="button" className="button" disabled={!canSearch} onClick={() => setShowShortcuts(true)}
+              aria-label={t('Keyboard shortcuts')} aria-haspopup="dialog" aria-keyshortcuts={singleKeyShortcuts ? '?' : undefined}>
+              <Keyboard size={15} aria-hidden />{t('Shortcuts')}
+            </button>
             <div className="preferences">
               <label className="preference"><SunMoon size={15} aria-hidden />
                 <select value={theme} aria-label={t('Theme')} onChange={(event) => setTheme(event.target.value as typeof theme)}>
@@ -377,6 +406,21 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
         save={async (resource, editCurrency) => { await saveResource(resource, selection.existing ? selection.resource : null, editCurrency); setSelection(null); setToast({ message: 'Resource saved' }) }}
         remove={async (id) => { await deleteResource(id); setSelection(null); setToast({ message: 'Resource deleted' }) }} />}
       {quickLog && <QuickContext project={quickLog} resources={resources} close={() => setQuickLog(null)} saved={finishLog} />}
+      {showShortcuts && <Modal close={() => setShowShortcuts(false)} labelledBy="shortcuts-heading">
+        <header><h2 id="shortcuts-heading">{t('Keyboard shortcuts')}</h2><CloseButton onClick={() => setShowShortcuts(false)} /></header>
+        <p>{t('Single-key shortcuts pause while you are typing or a dialog is open.')}</p>
+        <label className="checkbox-row">
+          <input type="checkbox" checked={singleKeyShortcuts} onChange={(event) => {
+            const enabled = event.target.checked
+            setSingleKeyShortcuts(enabled)
+            try { localStorage.setItem(shortcutPreference, enabled ? 'on' : 'off') } catch { /* Session-only when storage is blocked. */ }
+          }} />{t('Enable single-key shortcuts')}
+        </label>
+        <dl className="shortcut-guide">
+          {shortcutGuide.map(({ key, label }) => <div key={key}><dt><kbd className="kbd mono">{key}</kbd></dt><dd>{t(label)}</dd></div>)}
+          <div><dt><kbd className="kbd mono">⌘/Ctrl+K</kbd></dt><dd>{t('Quick search')}</dd></div>
+        </dl>
+      </Modal>}
       {showTemplates && <Modal close={() => { if (!busy) setShowTemplates(false) }} labelledBy="template-heading">
         <header><h2 id="template-heading">{t('Workspace templates')}</h2><CloseButton onClick={() => { if (!busy) setShowTemplates(false) }} /></header>
         <p>{t('Add an example project and its dependencies without replacing your workspace. Costs are illustrative.')}</p>
