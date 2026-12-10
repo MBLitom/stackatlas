@@ -292,7 +292,7 @@ h1, h2, h3, p { margin: 0; }
 .notifications-row h2 { font-weight: 670; font-size: 13px; }
 .notifications-row p { color: var(--muted); font-size: 12px; }
 .notifications-row .button { margin-left: auto; }
-.table-scroll { overflow-x: auto; }
+.table-scroll { position: relative; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; font-size: 12px; }
 table th, table td { padding: 11px 14px; border-bottom: 1px solid var(--subtle-border); }
 table thead { color: var(--muted); background: var(--canvas); font-size: 11px; }

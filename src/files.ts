@@ -1,5 +1,5 @@
 import { displayError, type Language, type Translator } from './i18n'
-import { exportSchema, localDate, renewalDate, type Currency, type Renewal, type Resource } from './model'
+import { defaultCurrency, exportSchema, localDate, renewalDate, type Currency, type Renewal, type Resource } from './model'
 
 function download(content: string, name: string, type: string) {
   const url = URL.createObjectURL(new Blob([content], { type }))
@@ -13,7 +13,13 @@ function download(content: string, name: string, type: string) {
 }
 
 export function exportWorkspace(resources: Resource[], currency: Currency) {
-  const content = { format: 'stackatlas', version: 1, exportedAt: new Date().toISOString(), currency, resources }
+  const content = {
+    format: 'stackatlas',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    currency: currency === defaultCurrency ? undefined : currency,
+    resources,
+  }
   download(JSON.stringify(content, null, 2), `stackatlas-${localDate()}.json`, 'application/json')
 }
 

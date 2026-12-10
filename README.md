@@ -74,7 +74,7 @@ The interface and the examples are available in **English** and **Brazilian Port
 
 ## Local data and backups
 
-Use **Export JSON** to back up project context, activity history, linked resources, and the workspace currency. **Import JSON** validates the backup before restoring it. Existing version 1 backups without a currency use USD. Keep backups private when they contain infrastructure details.
+Use **Export JSON** to back up project context, activity history, linked resources, and the workspace currency. **Import JSON** validates the backup before restoring it. The currency field is included for BRL, EUR, and GBP. USD uses the original version 1 format. Keep backups private when they contain infrastructure details.
 
 Each browser origin holds its own workspace. Reuse the same localhost port, or export and import a backup to move between ports, the hosted app, or devices.
 
@@ -82,7 +82,7 @@ Each browser origin holds its own workspace. Reuse the same localhost port, or e
 
 [StackAtlas Workspace Check](https://github.com/marketplace/actions/stackatlas-workspace-check) validates a workspace backup, warns about upcoming domain renewals and unlinked recurring costs, and writes a GitHub Step Summary.
 
-Export a backup, name it `stackatlas-workspace.json`, and provide it in the runner's checkout. Use `@main` for backups with a workspace currency, project activity, or service dependencies. Workflows pinned to `@v0.2.0` can continue to validate backups from that version.
+Export a backup, name it `stackatlas-workspace.json`, and provide it in the runner's checkout. Use `@main` for backups in BRL, EUR, or GBP. Workflows pinned to `@v0.4.0` can validate USD exports. Workflows pinned to `@v0.2.0` support backups from that version.
 
 ```yaml
 name: StackAtlas check
