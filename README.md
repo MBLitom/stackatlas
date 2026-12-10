@@ -61,7 +61,7 @@ Press `Cmd+K` on macOS or `Ctrl+K` on Windows and Linux, or select **Search**. F
 
 Open **Workspace templates** and select **Indie SaaS**, **Self-Hosted Homelab**, or **Multi-Env App**. Each preset adds a project with a next step and linked infrastructure in one click. Templates are available in English and Brazilian Portuguese and add records alongside your existing workspace data in IndexedDB. The example costs are illustrative.
 
-The first visit loads a sample workspace with three projects at different stages. The names and repository links are illustrative. Use **Reset** for a blank workspace. StackAtlas keeps saved workspaces as they are and only reloads the examples when you ask it to.
+Your workspace starts empty. Use **Add project** to add your own data, **Workspace templates** to add a starter stack, or **Load Demo Stack** to explore three sample projects and their linked resources. Loading the demo asks for confirmation if the workspace already contains resources. **Reset** clears the workspace, and it stays empty on reload.
 
 <details>
 <summary>Topology, renewals, and preferences</summary>

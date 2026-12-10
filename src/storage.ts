@@ -38,12 +38,14 @@ function validatedResources(resources: Resource[]) {
   }).resources
 }
 
-export function replaceWorkspace({ resources, currency }: { resources: Resource[]; currency?: Currency }) {
+export function replaceWorkspace({ resources, currency }: { resources: Resource[]; currency?: Currency }, onlyIfEmpty = false) {
   const validated = validatedResources(resources)
   return db.transaction('rw', db.workspace, db.reminders, async () => {
     const workspace = await readWorkspace()
+    if (onlyIfEmpty && workspace?.resources.length) return false
     await db.workspace.put({ id: 'workspace', resources: validated, currency: currency ?? workspace?.currency ?? defaultCurrency })
     await db.reminders.clear()
+    return true
   })
 }
 
@@ -60,10 +62,10 @@ export function appendWorkspaceResources(additions: Resource[]) {
   })
 }
 
-export function initializeWorkspace(seed: () => Resource[]) {
+export function initializeWorkspace() {
   return db.transaction('rw', db.workspace, async () => {
     if (await readWorkspace()) return
-    await db.workspace.add({ id: 'workspace', resources: validatedResources(seed()), currency: defaultCurrency })
+    await db.workspace.add({ id: 'workspace', resources: [], currency: defaultCurrency })
   })
 }
 

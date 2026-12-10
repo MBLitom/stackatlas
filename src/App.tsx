@@ -91,7 +91,7 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
   const [view, setView] = useState(getView)
   const [graphMode, setGraphMode] = useState(getGraphMode)
   const [now, setNow] = useState(Date.now)
-  const [seedError, setSeedError] = useState(false)
+  const [initializationError, setInitializationError] = useState(false)
   const [permission, setPermission] = useState(notificationPermission)
   const [selection, setSelection] = useState<{ resource: Resource; existing: boolean } | null>(null)
   const [quickLog, setQuickLog] = useState<Project | null>(null)
@@ -137,9 +137,9 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
 
   useEffect(() => {
     if (query && !query.error && !query.workspace) {
-      void initializeWorkspace(() => makeDemo(t)).catch(() => setSeedError(true))
+      void initializeWorkspace().catch(() => setInitializationError(true))
     }
-  }, [query, t])
+  }, [query])
 
   useEffect(() => {
     if (permission !== 'granted') return
@@ -164,10 +164,13 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
     }
   }
 
-  async function replace(replacement: WorkspaceReplacement, message: Message) {
+  async function replace(replacement: WorkspaceReplacement, message: Message, confirmIfNotEmpty?: () => void) {
     setBusy(true)
     try {
-      await replaceWorkspace(replacement)
+      if (!await replaceWorkspace(replacement, Boolean(confirmIfNotEmpty))) {
+        confirmIfNotEmpty?.()
+        return
+      }
       setSelection(null)
       setViewFocus(null)
       setConfirmation(null)
@@ -182,11 +185,13 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
   function loadDemo() {
     if (!ready || busy) return
     const replacement = { resources: makeDemo(t) }
-    if (resources.length) {
-      setConfirmation({ title: 'Load the demo stack?', detail: 'This replaces all saved resources with the example stack. Export JSON first to keep a backup.', label: 'Replace workspace', replacement, message: 'Demo stack loaded' })
-    } else {
-      void replace(replacement, 'Demo stack loaded')
-    }
+    void replace(replacement, 'Demo stack loaded', () => setConfirmation({
+      title: 'Load the demo stack?',
+      detail: 'This replaces all saved resources with the example stack. Export JSON first to keep a backup.',
+      label: 'Replace workspace',
+      replacement,
+      message: 'Demo stack loaded',
+    }))
   }
 
   async function changeCurrency(nextCurrency: Currency) {
@@ -335,8 +340,8 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
               ? <button type="button" className="button primary" onClick={() => create(view === 'projects' ? 'project' : 'database')}><Plus size={17} />{t(view === 'projects' ? 'Add project' : 'Add database')}</button>
               : <AddMenu create={create} />)}
           </header>
-          {!ready && !query?.error && !seedError && <div className="panel notice" role="status">{t('Opening browser storage…')}</div>}
-          {!ready && (query?.error || seedError) && <div className="panel notice" role="alert">{t('IndexedDB could not open. Check your browser’s site storage settings and reload.')}</div>}
+          {!ready && !query?.error && !initializationError && <div className="panel notice" role="status">{t('Opening browser storage…')}</div>}
+          {!ready && (query?.error || initializationError) && <div className="panel notice" role="alert">{t('IndexedDB could not open. Check your browser’s site storage settings and reload.')}</div>}
           {ready && view === 'topology' && <>
             <Topology {...screenProps} mode={canvasFocus ? 'graph' : graphMode} setMode={changeMode} create={create}
               focus={canvasFocus} selectedId={selection?.existing ? selection.resource.id : canvasFocus?.id} />
