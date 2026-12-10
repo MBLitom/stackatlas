@@ -12,6 +12,7 @@ import { PreferencesProvider, themes, usePreferences } from './preferences'
 import { Topology, type GraphMode } from './Topology'
 import { DatabaseMap, Renewals, TopologyStats, WorkspaceOverview } from './Screens'
 import { ExecutionQueue } from './ExecutionQueue'
+import { formatHandoff } from './handoff'
 import { QuickContext } from './ProjectContext'
 import { ResourceDrawer } from './ResourceDrawer'
 import { CloseButton, KindIcon, Modal } from './ui'
@@ -256,6 +257,15 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
     setViewFocus({ view: 'projects', id: project.id })
     if (view !== 'projects') window.location.hash = 'projects'
   }
+  async function copyHandoff(project: Project) {
+    try {
+      await navigator.clipboard.writeText(formatHandoff(project, resources, today, language, t))
+      setToast({ message: 'Handoff note copied' })
+    } catch {
+      setToast({ message: 'The browser could not copy the handoff note.', error: true })
+    }
+  }
+
   function finishLog(project: Project) {
     setQuickLog(null)
     setNow(Date.now())
@@ -336,7 +346,7 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
           {ready && view === 'renewals' && <Renewals {...screenProps} create={create} notifications={permission} enableNotifications={() => void enableNotifications()}
             changeCurrency={(nextCurrency) => void changeCurrency(nextCurrency)} currencyDisabled={busy} />}
           {ready && view === 'projects' && <ExecutionQueue resources={resources} today={today} now={now} create={() => create('project')}
-            focusCanvas={focusCanvas} logContext={setQuickLog} focus={viewFocus?.view === 'projects' ? viewFocus : null} />}
+            focusCanvas={focusCanvas} logContext={setQuickLog} copyHandoff={(project) => void copyHandoff(project)} focus={viewFocus?.view === 'projects' ? viewFocus : null} />}
           {ready && view === 'databases' && <DatabaseMap {...screenProps} create={create} />}
         </main>
       </div>
