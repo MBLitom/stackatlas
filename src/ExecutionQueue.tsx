@@ -17,27 +17,27 @@ type QueueActions = {
   logContext: (project: Project) => void
 }
 
-function ProjectCard({ project, resources, now, today, focused, focusCanvas, logContext }: QueueActions & {
+function ProjectCard({ project, resources, now, today, focus, focusCanvas, logContext }: QueueActions & {
   project: Project
   resources: Resource[]
   today: string
   now: number
-  focused: boolean
+  focus: { id: string } | null
 }) {
   const { t } = usePreferences()
   const card = useRef<HTMLElement>(null)
   const links = projectLinks(project, resources)
   const latest = project.activity?.at(-1)
   useEffect(() => {
-    if (!focused) return
+    if (!focus) return
     card.current?.focus({ preventScroll: true })
     card.current?.scrollIntoView({
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       block: 'nearest',
     })
-  }, [focused])
+  }, [focus])
 
-  return <article ref={card} tabIndex={-1} data-focused={focused} className="inventory-card project-card" aria-label={project.name}>
+  return <article ref={card} tabIndex={-1} data-focused={Boolean(focus)} className="inventory-card project-card" aria-label={project.name}>
     <div className="project-status"><Badge status={getStatus(project, today)} /><LastTouched project={project} now={now} /></div>
     <div className="inventory-card-title"><KindIcon kind="project" /><div className="min-w-0"><h3 className="mono">{project.name}</h3>{project.stack && <p>{project.stack}</p>}</div></div>
     {project.repository && <a className="text-link" href={project.repository} target="_blank" rel="noreferrer"><GitBranch size={14} />{t('Repository')} <ArrowUpRight size={12} /></a>}
@@ -83,7 +83,7 @@ export function ExecutionQueue({ resources, today, now, focus, create, focusCanv
         <header className="panel-header"><h2>{t(title)}</h2><span className="panel-count mono">{items.length}</span></header>
         <div className="kanban-cards">
           {items.length ? items.map((project) => <ProjectCard key={project.id} project={project} resources={resources} today={today} now={now}
-            focused={focus?.id === project.id} focusCanvas={focusCanvas} logContext={logContext} />) : <p className="empty-inline">{t('No projects')}</p>}
+            focus={focus?.id === project.id ? focus : null} focusCanvas={focusCanvas} logContext={logContext} />) : <p className="empty-inline">{t('No projects')}</p>}
         </div>
       </section>
     })}

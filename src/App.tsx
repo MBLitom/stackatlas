@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDownToLine, ArrowUpRight, ArrowUpToLine, CalendarDays, Check, ChevronDown, ChevronRight, Database, FlaskConical, FolderKanban, HardDrive, Languages, Network, Plus, RotateCcw, SunMoon } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpRight, ArrowUpToLine, CalendarDays, Check, ChevronDown, ChevronRight, Database, FlaskConical, FolderKanban, HardDrive, Languages, Network, Plus, RotateCcw, Search, SunMoon } from 'lucide-react'
 import { appendWorkspaceResources, deleteResource, initializeWorkspace, readWorkspace, replaceWorkspace, saveResource } from './storage'
 import { kindLabels, localDate, makeResource, resourceKinds, type Project, type Resource, type ResourceKind } from './model'
 import { makeDemo } from './demo'
@@ -15,6 +15,8 @@ import { ExecutionQueue } from './ExecutionQueue'
 import { QuickContext } from './ProjectContext'
 import { ResourceDrawer } from './ResourceDrawer'
 import { CloseButton, KindIcon, Modal } from './ui'
+
+const CommandPalette = lazy(() => import('./CommandPalette'))
 
 const views = {
   projects: { label: 'Execution Queue', title: 'Execution Queue', description: 'Local-first developer control plane — pick up any project where you left off, see its next step, and map every domain, database & service it depends on.', icon: FolderKanban },
@@ -89,12 +91,14 @@ export default function App() {
   const [viewFocus, setViewFocus] = useState<{ view: 'topology' | 'projects'; id: string } | null>(null)
   const [confirmation, setConfirmation] = useState<{ title: Message; detail: Message; label: Message; resources: Resource[]; message: Message; count?: number; destructive?: boolean } | null>(null)
   const [toast, setToast] = useState<{ message: Message; error?: boolean; backupError?: unknown } | null>(null)
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   const resources = query?.workspace?.resources ?? emptyResources
   const ready = Boolean(query?.workspace && !query.error)
+  const canSearch = ready && !busy && !selection && !quickLog && !showTemplates && !confirmation
   const today = localDate(new Date(now))
   const active = views[view]
 
@@ -103,6 +107,19 @@ export default function App() {
     window.addEventListener('hashchange', syncView)
     return () => window.removeEventListener('hashchange', syncView)
   }, [])
+
+  useEffect(() => {
+    if (!canSearch) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
+      if (event.target instanceof Element && event.target.closest('form, [contenteditable="true"]')) return
+      event.preventDefault()
+      if (!event.repeat) setCommandPaletteOpen((open) => !open)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [canSearch])
 
   useEffect(() => {
     const updateContext = () => { setNow(Date.now()); setPermission(notificationPermission()) }
@@ -256,6 +273,10 @@ export default function App() {
         <header className="topbar">
           <div className="breadcrumb"><span>{t('Workspace')}</span><ChevronRight size={13} /><strong>{t(active.label)}</strong></div>
           <div className="top-actions">
+            <button className="button command-trigger" type="button" disabled={!canSearch} onClick={() => setCommandPaletteOpen(true)}
+              aria-label={t('Quick search')} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
+              <Search size={14} aria-hidden /><span>{t('Search')}</span><kbd className="kbd mono" aria-hidden>⌘/Ctrl+K</kbd>
+            </button>
             <div className="preferences">
               <label className="preference"><SunMoon size={15} aria-hidden />
                 <select value={theme} aria-label={t('Theme')} onChange={(event) => setTheme(event.target.value as typeof theme)}>
@@ -314,6 +335,9 @@ export default function App() {
           <button key={preset.slug} className="button" type="button" disabled={busy} onClick={() => void addTemplate(preset)}>{t(preset.label)}</button>
         )}</div>
       </Modal>}
+      {canSearch && commandPaletteOpen && <Suspense fallback={null}>
+        <CommandPalette resources={resources} onClose={() => setCommandPaletteOpen(false)} onSelectQueue={focusQueue} onSelectTopology={focusCanvas} />
+      </Suspense>}
       {confirmation && <Modal close={() => { if (!busy) setConfirmation(null) }} labelledBy="confirm-heading">
         <header><h2 id="confirm-heading">{t(confirmation.title)}</h2><CloseButton onClick={() => { if (!busy) setConfirmation(null) }} /></header>
         <p>{t(confirmation.detail, { count: confirmation.count ?? 0 })}</p>
