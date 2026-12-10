@@ -281,6 +281,8 @@ h1, h2, h3, p { margin: 0; }
 .overview-value[data-tone="Expiring soon"] { color: var(--warning); }
 
 .renewal-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+.currency-row { display: flex; align-items: center; flex-wrap: wrap; gap: 9px 16px; padding: 14px; }
+.currency-row p { flex: 1 1 220px; margin: 0; color: var(--secondary); font-size: 12px; }
 .compact-stat, .notifications-row { display: flex; align-items: center; gap: 11px; padding: 14px; }
 .compact-stat div > span, .compact-stat strong { display: block; }
 .compact-stat div > span { color: var(--secondary); font-size: 12px; }
@@ -290,7 +292,7 @@ h1, h2, h3, p { margin: 0; }
 .notifications-row h2 { font-weight: 670; font-size: 13px; }
 .notifications-row p { color: var(--muted); font-size: 12px; }
 .notifications-row .button { margin-left: auto; }
-.table-scroll { overflow-x: auto; }
+.table-scroll { position: relative; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; font-size: 12px; }
 table th, table td { padding: 11px 14px; border-bottom: 1px solid var(--subtle-border); }
 table thead { color: var(--muted); background: var(--canvas); font-size: 11px; }
