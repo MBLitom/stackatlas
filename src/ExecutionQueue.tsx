@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ArrowUpRight, Crosshair, FolderKanban, GitBranch, Plus, Zap } from 'lucide-react'
+import { ArrowUpRight, Copy, Crosshair, FolderKanban, GitBranch, Plus, Zap } from 'lucide-react'
 import { demoText } from './demo'
 import { byRecentActivity, getStatus, projectLinks, type Project, type Resource } from './model'
 import { usePreferences } from './preferences'
@@ -15,9 +15,10 @@ const lanes = [
 type QueueActions = {
   focusCanvas: (resource: Resource) => void
   logContext: (project: Project) => void
+  duplicateProject: (project: Project) => void
 }
 
-function ProjectCard({ project, resources, now, today, focus, focusCanvas, logContext }: QueueActions & {
+function ProjectCard({ project, resources, now, today, focus, focusCanvas, logContext, duplicateProject }: QueueActions & {
   project: Project
   resources: Resource[]
   today: string
@@ -59,11 +60,12 @@ function ProjectCard({ project, resources, now, today, focus, focusCanvas, logCo
     <div className="project-actions">
       <button className="button primary" type="button" onClick={() => logContext(project)}><Zap size={15} />{t('Quick log context')}</button>
       <button className="button" type="button" onClick={() => focusCanvas(project)}><Crosshair size={15} />{t('Focus on canvas')}</button>
+      <button className="button" type="button" onClick={() => duplicateProject(project)}><Copy size={15} />{t('Duplicate')}</button>
     </div>
   </article>
 }
 
-export function ExecutionQueue({ resources, today, now, focus, create, focusCanvas, logContext }: QueueActions & {
+export function ExecutionQueue({ resources, today, now, focus, create, focusCanvas, logContext, duplicateProject }: QueueActions & {
   resources: Resource[]
   today: string
   now: number
@@ -83,7 +85,7 @@ export function ExecutionQueue({ resources, today, now, focus, create, focusCanv
         <header className="panel-header"><h2>{t(title)}</h2><span className="panel-count mono">{items.length}</span></header>
         <div className="kanban-cards">
           {items.length ? items.map((project) => <ProjectCard key={project.id} project={project} resources={resources} today={today} now={now}
-            focus={focus?.id === project.id ? focus : null} focusCanvas={focusCanvas} logContext={logContext} />) : <p className="empty-inline">{t('No projects')}</p>}
+            focus={focus?.id === project.id ? focus : null} focusCanvas={focusCanvas} logContext={logContext} duplicateProject={duplicateProject} />) : <p className="empty-inline">{t('No projects')}</p>}
         </div>
       </section>
     })}

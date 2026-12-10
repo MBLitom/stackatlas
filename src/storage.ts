@@ -89,6 +89,28 @@ export function saveResource(resource: Resource, original: Resource | null, edit
   })
 }
 
+export function duplicateProject(projectId: string, copySuffix = ' (Copy)'): Promise<Project> {
+  return db.transaction('rw', db.workspace, async () => {
+    const workspace = await readWorkspace()
+    const resources = workspace?.resources ?? []
+    const source = resources.find((r): r is Project => r.kind === 'project' && r.id === projectId)
+    if (!source) throw new Error('Project not found.')
+    const baseName = source.name.slice(0, Math.max(1, 120 - copySuffix.length))
+    const cloned: Project = {
+      ...source,
+      id: crypto.randomUUID(),
+      name: `${baseName}${copySuffix}`,
+      databaseIds: [...source.databaseIds],
+      subscriptionIds: [...source.subscriptionIds],
+      ...(source.serviceIds ? { serviceIds: [...source.serviceIds] } : {}),
+      ...(source.activity ? { activity: source.activity.map((entry) => ({ ...entry })) } : {}),
+      updatedAt: new Date().toISOString(),
+    }
+    await db.workspace.put({ ...workspace, id: 'workspace', resources: validatedResources([...resources, cloned]) })
+    return cloned
+  })
+}
+
 type Dependency = Domain | Database | Service
 export type ProjectChange = {
   nextSteps?: string
