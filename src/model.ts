@@ -15,6 +15,10 @@ export const engines = ['PostgreSQL', 'Supabase', 'SQLite', 'MongoDB', 'MySQL', 
 export const environments = ['Prod', 'Staging', 'Local'] as const
 export const cycles = ['Monthly', 'Annual'] as const
 export const serviceTypes = ['Cache', 'Worker', 'API'] as const
+export const currencies = ['USD', 'BRL', 'EUR', 'GBP'] as const
+export const currencySchema = z.enum(currencies)
+export type Currency = z.infer<typeof currencySchema>
+export const defaultCurrency: Currency = 'USD'
 
 const commonFields = { id: idSchema, name: nameSchema, notes: notesSchema }
 const linkIds = z.array(idSchema)
@@ -111,6 +115,7 @@ export const exportSchema = z.strictObject({
   format: z.string().regex(/^[a-z0-9-]{1,64}$/),
   version: z.literal(1),
   exportedAt: z.iso.datetime(),
+  currency: currencySchema.default(defaultCurrency),
   resources: z.array(resourceSchema),
 }).superRefine(({ resources }, context) => {
   const byId = new Map(resources.map((resource) => [resource.id, resource]))

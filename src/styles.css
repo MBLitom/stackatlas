@@ -281,6 +281,8 @@ h1, h2, h3, p { margin: 0; }
 .overview-value[data-tone="Expiring soon"] { color: var(--warning); }
 
 .renewal-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+.currency-row { display: flex; align-items: center; flex-wrap: wrap; gap: 9px 16px; padding: 14px; }
+.currency-row p { flex: 1 1 220px; margin: 0; color: var(--secondary); font-size: 12px; }
 .compact-stat, .notifications-row { display: flex; align-items: center; gap: 11px; padding: 14px; }
 .compact-stat div > span, .compact-stat strong { display: block; }
 .compact-stat div > span { color: var(--secondary); font-size: 12px; }

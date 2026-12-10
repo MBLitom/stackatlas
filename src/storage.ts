@@ -1,9 +1,10 @@
 import Dexie, { type Table } from 'dexie'
-import { exportSchema, type Database, type Domain, type Project, type Resource, type Service } from './model'
+import { currencySchema, defaultCurrency, exportSchema, isRenewal, type Currency, type Database, type Domain, type Project, type Resource, type Service } from './model'
 
 interface Workspace {
   id: 'workspace'
   resources: Resource[]
+  currency?: Currency
 }
 
 interface ReminderReceipt {
@@ -23,8 +24,9 @@ class CanvasDatabase extends Dexie {
 
 export const db = new CanvasDatabase()
 
-export function readWorkspace() {
-  return db.workspace.get('workspace')
+export async function readWorkspace() {
+  const workspace = await db.workspace.get('workspace')
+  return workspace && { ...workspace, currency: workspace.currency ?? defaultCurrency }
 }
 
 function validatedResources(resources: Resource[]) {
@@ -36,34 +38,43 @@ function validatedResources(resources: Resource[]) {
   }).resources
 }
 
-export function replaceWorkspace(resources: Resource[]) {
+export function replaceWorkspace({ resources, currency }: { resources: Resource[]; currency?: Currency }) {
   const validated = validatedResources(resources)
   return db.transaction('rw', db.workspace, db.reminders, async () => {
-    await db.workspace.put({ id: 'workspace', resources: validated })
+    const workspace = await readWorkspace()
+    await db.workspace.put({ id: 'workspace', resources: validated, currency: currency ?? workspace?.currency ?? defaultCurrency })
     await db.reminders.clear()
   })
+}
+
+export async function setWorkspaceCurrency(currency: Currency) {
+  const updated = await db.workspace.update('workspace', { currency: currencySchema.parse(currency) })
+  if (!updated) throw new Error('Workspace is unavailable.')
 }
 
 export function appendWorkspaceResources(additions: Resource[]) {
   return db.transaction('rw', db.workspace, async () => {
     const current = await readWorkspace()
     const resources = validatedResources([...(current?.resources ?? []), ...additions])
-    await db.workspace.put({ id: 'workspace', resources })
+    await db.workspace.put({ ...current, id: 'workspace', resources })
   })
 }
 
 export function initializeWorkspace(seed: () => Resource[]) {
   return db.transaction('rw', db.workspace, async () => {
     if (await readWorkspace()) return
-    await db.workspace.add({ id: 'workspace', resources: validatedResources(seed()) })
+    await db.workspace.add({ id: 'workspace', resources: validatedResources(seed()), currency: defaultCurrency })
   })
 }
 
 const staleResource = 'This resource changed in another tab. Close the editor and open the resource again.'
 
-export function saveResource(resource: Resource, original: Resource | null) {
+export function saveResource(resource: Resource, original: Resource | null, editCurrency: Currency) {
   return db.transaction('rw', db.workspace, async () => {
     const workspace = await readWorkspace()
+    if (isRenewal(resource) && editCurrency !== (workspace?.currency ?? defaultCurrency)) {
+      throw new Error('The workspace currency changed. Close the editor and open the resource again.')
+    }
     const resources = workspace?.resources ?? []
     const index = resources.findIndex(({ id }) => id === resource.id)
     const saved = resource.kind === 'project' ? { ...resource, updatedAt: new Date().toISOString() } : resource
@@ -74,7 +85,7 @@ export function saveResource(resource: Resource, original: Resource | null) {
       if (index >= 0) throw new Error('This resource ID already exists. Close the editor and try again.')
       resources.push(saved)
     }
-    await db.workspace.put({ id: 'workspace', resources: validatedResources(resources) })
+    await db.workspace.put({ ...workspace, id: 'workspace', resources: validatedResources(resources) })
   })
 }
 
@@ -118,7 +129,7 @@ export function updateProject(original: Project, { activity, dependency, ...fiel
     }
     resources[index] = project
     const validated = validatedResources(resources)
-    await db.workspace.put({ id: 'workspace', resources: validated })
+    await db.workspace.put({ ...workspace, id: 'workspace', resources: validated })
     return validated[index] as Project
   })
 }
@@ -142,7 +153,7 @@ export function deleteResource(id: string) {
         case 'subscription': return resource
       }
     })
-    await db.workspace.put({ id: 'workspace', resources })
+    await db.workspace.put({ ...workspace, resources })
   })
 }
 

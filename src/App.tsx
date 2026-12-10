@@ -1,14 +1,14 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowDownToLine, ArrowUpRight, ArrowUpToLine, CalendarDays, Check, ChevronDown, ChevronRight, Database, FlaskConical, FolderKanban, HardDrive, Languages, Network, Plus, RotateCcw, Search, SunMoon } from 'lucide-react'
-import { appendWorkspaceResources, deleteResource, initializeWorkspace, readWorkspace, replaceWorkspace, saveResource } from './storage'
-import { kindLabels, localDate, makeResource, resourceKinds, type Project, type Resource, type ResourceKind } from './model'
+import { appendWorkspaceResources, deleteResource, initializeWorkspace, readWorkspace, replaceWorkspace, saveResource, setWorkspaceCurrency } from './storage'
+import { defaultCurrency, kindLabels, localDate, makeResource, resourceKinds, type Currency, type Project, type Resource, type ResourceKind } from './model'
 import { makeDemo } from './demo'
 import { makePreset, presets } from './presets'
 import { describeBackupError, exportWorkspace, readBackup } from './files'
 import { checkReminders } from './reminders'
 import type { Language, Message } from './i18n'
-import { themes, usePreferences } from './preferences'
+import { PreferencesProvider, themes, usePreferences } from './preferences'
 import { Topology, type GraphMode } from './Topology'
 import { DatabaseMap, Renewals, TopologyStats, WorkspaceOverview } from './Screens'
 import { ExecutionQueue } from './ExecutionQueue'
@@ -27,6 +27,8 @@ const views = {
 type View = keyof typeof views
 const themeLabels = { light: 'Light', matte: 'Matte', black: 'Obsidian Black' } as const
 const emptyResources: Resource[] = []
+type WorkspaceQuery = { workspace: Awaited<ReturnType<typeof readWorkspace>>; error: boolean }
+type WorkspaceReplacement = Parameters<typeof replaceWorkspace>[0]
 
 function getView(): View {
   const hash = window.location.hash.slice(1)
@@ -73,14 +75,18 @@ function AddMenu({ create }: { create: (kind: ResourceKind) => void }) {
 }
 
 export default function App() {
-  const { t, theme, setTheme, language, setLanguage } = usePreferences()
-  const query = useLiveQuery(async () => {
+  const query = useLiveQuery<WorkspaceQuery>(async () => {
     try {
       return { workspace: await readWorkspace(), error: false }
     } catch {
       return { workspace: undefined, error: true }
     }
   })
+  return <PreferencesProvider currency={query?.workspace?.currency ?? defaultCurrency}><WorkspaceApp query={query} /></PreferencesProvider>
+}
+
+function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
+  const { t, theme, setTheme, language, setLanguage, currency } = usePreferences()
   const [view, setView] = useState(getView)
   const [graphMode, setGraphMode] = useState(getGraphMode)
   const [now, setNow] = useState(Date.now)
@@ -89,7 +95,7 @@ export default function App() {
   const [selection, setSelection] = useState<{ resource: Resource; existing: boolean } | null>(null)
   const [quickLog, setQuickLog] = useState<Project | null>(null)
   const [viewFocus, setViewFocus] = useState<{ view: 'topology' | 'projects'; id: string } | null>(null)
-  const [confirmation, setConfirmation] = useState<{ title: Message; detail: Message; label: Message; resources: Resource[]; message: Message; count?: number; destructive?: boolean } | null>(null)
+  const [confirmation, setConfirmation] = useState<{ title: Message; detail: Message; label: Message; replacement: WorkspaceReplacement; message: Message; destructive?: boolean } | null>(null)
   const [toast, setToast] = useState<{ message: Message; error?: boolean; backupError?: unknown } | null>(null)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -157,10 +163,10 @@ export default function App() {
     }
   }
 
-  async function replace(resourcesToSave: Resource[], message: Message) {
+  async function replace(replacement: WorkspaceReplacement, message: Message) {
     setBusy(true)
     try {
-      await replaceWorkspace(resourcesToSave)
+      await replaceWorkspace(replacement)
       setSelection(null)
       setViewFocus(null)
       setConfirmation(null)
@@ -174,11 +180,22 @@ export default function App() {
 
   function loadDemo() {
     if (!ready || busy) return
-    const demo = makeDemo(t)
+    const replacement = { resources: makeDemo(t) }
     if (resources.length) {
-      setConfirmation({ title: 'Load the demo stack?', detail: 'This replaces all saved resources with the example stack. Export JSON first to keep a backup.', label: 'Replace workspace', resources: demo, message: 'Demo stack loaded' })
+      setConfirmation({ title: 'Load the demo stack?', detail: 'This replaces all saved resources with the example stack. Export JSON first to keep a backup.', label: 'Replace workspace', replacement, message: 'Demo stack loaded' })
     } else {
-      void replace(demo, 'Demo stack loaded')
+      void replace(replacement, 'Demo stack loaded')
+    }
+  }
+
+  async function changeCurrency(nextCurrency: Currency) {
+    setBusy(true)
+    try {
+      await setWorkspaceCurrency(nextCurrency)
+    } catch {
+      setToast({ message: 'The browser could not update this workspace.', error: true })
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -206,7 +223,7 @@ export default function App() {
     try {
       const imported = await readBackup(file)
       if (resources.length) {
-        setConfirmation({ title: 'Import this backup?', detail: 'This backup will replace your saved workspace ({count} resources).', count: imported.length, label: 'Import JSON', resources: imported, message: 'Workspace imported' })
+        setConfirmation({ title: 'Import this backup?', detail: 'This backup will replace your saved workspace with {count} resources in {currency}.', label: 'Import JSON', replacement: imported, message: 'Workspace imported' })
       } else {
         await replace(imported, 'Workspace imported')
       }
@@ -292,10 +309,10 @@ export default function App() {
             </div>
             <button className="button" type="button" disabled={!ready || busy} onClick={() => setShowTemplates(true)}>{t('Workspace templates')}</button>
             <button className="button demo-button" type="button" disabled={!ready || busy} onClick={loadDemo}><FlaskConical size={15} />{t('Load Demo Stack')}</button>
-            <button className="button" type="button" disabled={!ready || busy} onClick={() => { exportWorkspace(resources); setToast({ message: 'Workspace exported' }) }}><ArrowDownToLine size={15} />{t('Export JSON')}</button>
+            <button className="button" type="button" disabled={!ready || busy} onClick={() => { exportWorkspace(resources, currency); setToast({ message: 'Workspace exported' }) }}><ArrowDownToLine size={15} />{t('Export JSON')}</button>
             <button className="button" type="button" disabled={!ready || busy} onClick={() => input.current?.click()}><ArrowUpToLine size={15} />{t('Import JSON')}</button>
             <input ref={input} className="hidden" type="file" accept=".json,application/json" aria-label={t('Choose JSON backup')} onChange={(event) => void importFile(event)} />
-            <button className="button reset-button" type="button" disabled={!ready || busy} onClick={() => setConfirmation({ title: 'Reset the workspace?', detail: 'This clears all resources and reminder history in this browser. Export JSON first to keep a backup.', label: 'Reset workspace', resources: [], message: 'Workspace reset', destructive: true })}><RotateCcw size={14} />{t('Reset')}</button>
+            <button className="button reset-button" type="button" disabled={!ready || busy} onClick={() => setConfirmation({ title: 'Reset the workspace?', detail: 'This clears all resources and reminder history in this browser. Export JSON first to keep a backup.', label: 'Reset workspace', replacement: { resources: [] }, message: 'Workspace reset', destructive: true })}><RotateCcw size={14} />{t('Reset')}</button>
           </div>
         </header>
         <main id="main-content" className="main-content" tabIndex={-1}>
@@ -316,7 +333,8 @@ export default function App() {
             <TopologyStats resources={resources} today={today} />
             <WorkspaceOverview {...screenProps} />
           </>}
-          {ready && view === 'renewals' && <Renewals {...screenProps} create={create} notifications={permission} enableNotifications={() => void enableNotifications()} />}
+          {ready && view === 'renewals' && <Renewals {...screenProps} create={create} notifications={permission} enableNotifications={() => void enableNotifications()}
+            changeCurrency={(nextCurrency) => void changeCurrency(nextCurrency)} currencyDisabled={busy} />}
           {ready && view === 'projects' && <ExecutionQueue resources={resources} today={today} now={now} create={() => create('project')}
             focusCanvas={focusCanvas} logContext={setQuickLog} focus={viewFocus?.view === 'projects' ? viewFocus : null} />}
           {ready && view === 'databases' && <DatabaseMap {...screenProps} create={create} />}
@@ -325,7 +343,7 @@ export default function App() {
       {selection && <ResourceDrawer key={selection.resource.kind === 'project' ? `${selection.resource.id}:${selection.resource.updatedAt ?? ''}` : selection.resource.id}
         {...selection} resources={resources} today={today} now={now} focusQueue={focusQueue} logContext={setQuickLog} focusCanvas={focusCanvas}
         close={() => setSelection(null)}
-        save={async (resource) => { await saveResource(resource, selection.existing ? selection.resource : null); setSelection(null); setToast({ message: 'Resource saved' }) }}
+        save={async (resource, editCurrency) => { await saveResource(resource, selection.existing ? selection.resource : null, editCurrency); setSelection(null); setToast({ message: 'Resource saved' }) }}
         remove={async (id) => { await deleteResource(id); setSelection(null); setToast({ message: 'Resource deleted' }) }} />}
       {quickLog && <QuickContext project={quickLog} resources={resources} close={() => setQuickLog(null)} saved={finishLog} />}
       {showTemplates && <Modal close={() => { if (!busy) setShowTemplates(false) }} labelledBy="template-heading">
@@ -340,8 +358,8 @@ export default function App() {
       </Suspense>}
       {confirmation && <Modal close={() => { if (!busy) setConfirmation(null) }} labelledBy="confirm-heading">
         <header><h2 id="confirm-heading">{t(confirmation.title)}</h2><CloseButton onClick={() => { if (!busy) setConfirmation(null) }} /></header>
-        <p>{t(confirmation.detail, { count: confirmation.count ?? 0 })}</p>
-        <div className="confirm-actions"><button type="button" className="button" autoFocus disabled={busy} onClick={() => setConfirmation(null)}>{t('Cancel')}</button><button type="button" className={confirmation.destructive ? 'button danger' : 'button primary'} disabled={busy} onClick={() => void replace(confirmation.resources, confirmation.message)}>{t(confirmation.label)}</button></div>
+        <p>{t(confirmation.detail, { count: confirmation.replacement.resources.length, currency: confirmation.replacement.currency ?? currency })}</p>
+        <div className="confirm-actions"><button type="button" className="button" autoFocus disabled={busy} onClick={() => setConfirmation(null)}>{t('Cancel')}</button><button type="button" className={confirmation.destructive ? 'button danger' : 'button primary'} disabled={busy} onClick={() => void replace(confirmation.replacement, confirmation.message)}>{t(confirmation.label)}</button></div>
       </Modal>}
       {toast && <div className="toast" role={toast.error ? 'alert' : 'status'}>{!toast.error && <Check size={17} />}<span>{t(toast.message, { detail: describeBackupError(toast.backupError, t) })}</span><CloseButton onClick={() => setToast(null)} /></div>}
     </div>

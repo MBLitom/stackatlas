@@ -3,7 +3,7 @@ import { ArrowUpRight, CalendarDays, FolderKanban, Save, Trash2, Zap } from 'luc
 import { exportReminder } from './files'
 import { displayChoice, displayError } from './i18n'
 import { usePreferences } from './preferences'
-import { contextLimit, cycles, databaseStatuses, engines, environments, getStatus, isRenewal, kindLabels, projectLinks, projectStatuses, resourceSchema, serviceTypes, type Project, type Resource } from './model'
+import { contextLimit, cycles, databaseStatuses, engines, environments, getStatus, isRenewal, kindLabels, projectLinks, projectStatuses, resourceSchema, serviceTypes, type Currency, type Project, type Resource } from './model'
 import { Badge, CloseButton, KindIcon, Modal, kindIcons } from './ui'
 import { demoText } from './demo'
 import { LastTouched } from './ProjectContext'
@@ -46,13 +46,14 @@ export function ResourceDrawer({ resource, existing, resources, today, now, clos
   today: string
   now: number
   close: () => void
-  save: (resource: Resource) => Promise<void>
+  save: (resource: Resource, editCurrency: Currency) => Promise<void>
   remove: (id: string) => Promise<void>
   focusQueue: (project: Project) => void
   logContext: (project: Project) => void
   focusCanvas: (resource: Resource) => void
 }) {
-  const { t, language } = usePreferences()
+  const { t, language, currency } = usePreferences()
+  const [editCurrency] = useState(currency)
   const [draft, setDraft] = useState(resource)
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
@@ -87,20 +88,20 @@ export function ResourceDrawer({ resource, existing, resources, today, now, clos
       const issue = result.error.issues[0]
       const labels = {
         name: draft.kind === 'domain' ? 'Domain name' : 'Name',
-        registrar: 'Registrar', expiresOn: 'Expiration date', annualCost: 'Annual cost (USD)',
+        registrar: 'Registrar', expiresOn: 'Expiration date', annualCost: 'Annual cost ({currency})',
         projectId: 'Linked project', status: 'Status', stack: 'Stack', repository: 'Repository URL',
         nextSteps: 'Next step', pauseReason: 'Pause reason', databaseIds: 'Linked databases', serviceIds: 'Linked services', subscriptionIds: 'Linked subscriptions',
         engine: 'Engine', environment: 'Environment', provider: 'Provider', cycle: 'Billing cycle',
-        amount: 'Amount (USD)', billsOn: 'Next billing date', notes: 'Notes', serviceType: 'Service type',
+        amount: 'Amount ({currency})', billsOn: 'Next billing date', notes: 'Notes', serviceType: 'Service type',
       } as const
       const field = labels[String(issue.path[0]) as keyof typeof labels] ?? 'Resource'
       setError(t('Invalid value at {field}. {detail}', {
-        field: t(field),
+        field: t(field, { currency: editCurrency }),
         detail: displayError(issue.message, 'Check the value and try again.', t),
       }))
       return
     }
-    void perform(() => save(result.data))
+    void perform(() => save(result.data, editCurrency))
   }
 
   return (
@@ -141,7 +142,7 @@ export function ResourceDrawer({ resource, existing, resources, today, now, clos
               <Field label={t('Registrar')}><input required maxLength={120} value={draft.registrar} onChange={(event) => setDraft({ ...draft, registrar: event.target.value })} /></Field>
               <div className="field-grid">
                 <Field label={t('Expiration date')}><input required type="date" value={draft.expiresOn} onChange={(event) => setDraft({ ...draft, expiresOn: event.target.value })} /></Field>
-                <Field label={t('Annual cost (USD)')}><input required type="number" min="0" max="999999999" step="0.01" value={Number.isNaN(draft.annualCost) ? '' : draft.annualCost} onChange={(event) => setDraft({ ...draft, annualCost: event.target.valueAsNumber })} /></Field>
+                <Field label={t('Annual cost ({currency})', { currency: editCurrency })}><input required type="number" min="0" max="999999999" step="0.01" value={Number.isNaN(draft.annualCost) ? '' : draft.annualCost} onChange={(event) => setDraft({ ...draft, annualCost: event.target.valueAsNumber })} /></Field>
               </div>
               <label className="checkbox-row"><input type="checkbox" checked={draft.autoRenew} onChange={(event) => setDraft({ ...draft, autoRenew: event.target.checked })} />{t('Auto-renew')}</label>
               <Field label={t('Linked project')}>
@@ -179,7 +180,7 @@ export function ResourceDrawer({ resource, existing, resources, today, now, clos
               <Field label={t('Provider')}><input required maxLength={120} value={draft.provider} onChange={(event) => setDraft({ ...draft, provider: event.target.value })} /></Field>
               <div className="field-grid">
                 <Field label={t('Billing cycle')}><Choices options={cycles} value={draft.cycle} onChange={(value) => setDraft({ ...draft, cycle: value as typeof draft.cycle })} /></Field>
-                <Field label={t('Amount (USD)')}><input required type="number" min="0" max="999999999" step="0.01" value={Number.isNaN(draft.amount) ? '' : draft.amount} onChange={(event) => setDraft({ ...draft, amount: event.target.valueAsNumber })} /></Field>
+                <Field label={t('Amount ({currency})', { currency: editCurrency })}><input required type="number" min="0" max="999999999" step="0.01" value={Number.isNaN(draft.amount) ? '' : draft.amount} onChange={(event) => setDraft({ ...draft, amount: event.target.valueAsNumber })} /></Field>
               </div>
               <Field label={t('Next billing date')}><input required type="date" value={draft.billsOn} onChange={(event) => setDraft({ ...draft, billsOn: event.target.value })} /></Field>
             </>}
