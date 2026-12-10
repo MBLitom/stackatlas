@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowDownToLine, ArrowUpRight, ArrowUpToLine, CalendarDays, Check, ChevronDown, ChevronRight, Database, FlaskConical, FolderKanban, HardDrive, Languages, Network, Plus, RotateCcw, SunMoon } from 'lucide-react'
-import { deleteResource, initializeWorkspace, readWorkspace, replaceWorkspace, saveResource } from './storage'
+import { appendWorkspaceResources, deleteResource, initializeWorkspace, readWorkspace, replaceWorkspace, saveResource } from './storage'
 import { kindLabels, localDate, makeResource, resourceKinds, type Project, type Resource, type ResourceKind } from './model'
 import { makeDemo } from './demo'
+import { makePreset, presets } from './presets'
 import { describeBackupError, exportWorkspace, readBackup } from './files'
 import { checkReminders } from './reminders'
 import type { Language, Message } from './i18n'
@@ -89,6 +90,7 @@ export default function App() {
   const [confirmation, setConfirmation] = useState<{ title: Message; detail: Message; label: Message; resources: Resource[]; message: Message; count?: number; destructive?: boolean } | null>(null)
   const [toast, setToast] = useState<{ message: Message; error?: boolean; backupError?: unknown } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [showTemplates, setShowTemplates] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   const resources = query?.workspace?.resources ?? emptyResources
@@ -160,6 +162,22 @@ export default function App() {
       setConfirmation({ title: 'Load the demo stack?', detail: 'This replaces all saved resources with the example stack. Export JSON first to keep a backup.', label: 'Replace workspace', resources: demo, message: 'Demo stack loaded' })
     } else {
       void replace(demo, 'Demo stack loaded')
+    }
+  }
+
+  async function addTemplate(preset: (typeof presets)[number]) {
+    if (!ready || busy) return
+    setBusy(true)
+    try {
+      await appendWorkspaceResources(makePreset(preset, t))
+      setShowTemplates(false)
+      setToast({ message: 'Template added' })
+      if (view !== 'projects') window.location.hash = 'projects'
+    } catch {
+      setToast({ message: 'The browser could not update this workspace.', error: true })
+      setShowTemplates(false)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -251,6 +269,7 @@ export default function App() {
                 </select>
               </label>
             </div>
+            <button className="button" type="button" disabled={!ready || busy} onClick={() => setShowTemplates(true)}>{t('Workspace templates')}</button>
             <button className="button demo-button" type="button" disabled={!ready || busy} onClick={loadDemo}><FlaskConical size={15} />{t('Load Demo Stack')}</button>
             <button className="button" type="button" disabled={!ready || busy} onClick={() => { exportWorkspace(resources); setToast({ message: 'Workspace exported' }) }}><ArrowDownToLine size={15} />{t('Export JSON')}</button>
             <button className="button" type="button" disabled={!ready || busy} onClick={() => input.current?.click()}><ArrowUpToLine size={15} />{t('Import JSON')}</button>
@@ -288,6 +307,13 @@ export default function App() {
         save={async (resource) => { await saveResource(resource, selection.existing ? selection.resource : null); setSelection(null); setToast({ message: 'Resource saved' }) }}
         remove={async (id) => { await deleteResource(id); setSelection(null); setToast({ message: 'Resource deleted' }) }} />}
       {quickLog && <QuickContext project={quickLog} resources={resources} close={() => setQuickLog(null)} saved={finishLog} />}
+      {showTemplates && <Modal close={() => { if (!busy) setShowTemplates(false) }} labelledBy="template-heading">
+        <header><h2 id="template-heading">{t('Workspace templates')}</h2><CloseButton onClick={() => { if (!busy) setShowTemplates(false) }} /></header>
+        <p>{t('Add an example project and its dependencies without replacing your workspace. Costs are illustrative.')}</p>
+        <div className="confirm-actions template-actions">{presets.map((preset) =>
+          <button key={preset.slug} className="button" type="button" disabled={busy} onClick={() => void addTemplate(preset)}>{t(preset.label)}</button>
+        )}</div>
+      </Modal>}
       {confirmation && <Modal close={() => { if (!busy) setConfirmation(null) }} labelledBy="confirm-heading">
         <header><h2 id="confirm-heading">{t(confirmation.title)}</h2><CloseButton onClick={() => { if (!busy) setConfirmation(null) }} /></header>
         <p>{t(confirmation.detail, { count: confirmation.count ?? 0 })}</p>

@@ -44,6 +44,14 @@ export function replaceWorkspace(resources: Resource[]) {
   })
 }
 
+export function appendWorkspaceResources(additions: Resource[]) {
+  return db.transaction('rw', db.workspace, async () => {
+    const current = await readWorkspace()
+    const resources = validatedResources([...(current?.resources ?? []), ...additions])
+    await db.workspace.put({ id: 'workspace', resources })
+  })
+}
+
 export function initializeWorkspace(seed: () => Resource[]) {
   return db.transaction('rw', db.workspace, async () => {
     if (await readWorkspace()) return
