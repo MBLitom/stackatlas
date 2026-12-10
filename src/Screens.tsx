@@ -74,10 +74,12 @@ export function WorkspaceOverview({ resources, today, inspect }: ScreenProps) {
   )
 }
 
-export function Renewals({ resources, today, inspect, create, notifications, enableNotifications, changeCurrency, currencyDisabled }: ScreenProps & {
+export function Renewals({ resources, today, inspect, create, notifications, enableNotifications, remindersEnabled, toggleReminders, changeCurrency, currencyDisabled }: ScreenProps & {
   create: (kind: ResourceKind) => void
   notifications: NotificationPermission | 'unsupported'
   enableNotifications: () => void
+  remindersEnabled: boolean
+  toggleReminders: () => void
   changeCurrency: (currency: Currency) => void
   currencyDisabled: boolean
 }) {
@@ -109,7 +111,8 @@ export function Renewals({ resources, today, inspect, create, notifications, ena
         <div className="panel compact-stat"><span className="stat-symbol amber"><Clock3 size={19} /></span><div><span>{t('Due in 14 days or overdue')}</span><strong className="mono">{due.length}</strong></div></div>
       </div>
       <div className="panel notifications-row">
-        <span className="stat-symbol"><Bell size={18} /></span><div><h2>{t('Browser reminders')}</h2><p>{t(notes[notifications])}</p></div>
+        <span className="stat-symbol"><Bell size={18} /></span><div><h2>{t('Browser reminders')}</h2><p>{t(notifications === 'granted' && !remindersEnabled ? 'Paused on this browser' : notes[notifications])}</p></div>
+        {notifications === 'granted' && <button type="button" className="button" onClick={toggleReminders}><Bell size={15} />{t(remindersEnabled ? 'Pause reminders' : 'Resume reminders')}</button>}
         {notifications === 'default' && <button type="button" className="button" onClick={enableNotifications}><Bell size={15} />{t('Enable notifications')}</button>}
       </div>
       {(['domain', 'subscription'] as const).map((kind) => <RenewalTable key={kind} kind={kind} entries={entries.filter((item) => item.kind === kind)} today={today} inspect={inspect} create={create} />)}

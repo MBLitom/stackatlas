@@ -46,6 +46,12 @@ function getGraphMode(): GraphMode {
   return window.matchMedia('(max-width: 560px)').matches ? 'list' : 'graph'
 }
 
+const reminderPreferenceKey = 'stackatlas:renewal-reminders'
+
+function readReminderPreference() {
+  try { return localStorage.getItem(reminderPreferenceKey) !== 'off' } catch { return true }
+}
+
 function notificationPermission(): NotificationPermission | 'unsupported' {
   return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
 }
@@ -93,6 +99,8 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
   const [now, setNow] = useState(Date.now)
   const [initializationError, setInitializationError] = useState(false)
   const [permission, setPermission] = useState(notificationPermission)
+  const [remindersEnabled, setRemindersEnabled] = useState(readReminderPreference)
+  const remindersEnabledRef = useRef(remindersEnabled)
   const [selection, setSelection] = useState<{ resource: Resource; existing: boolean } | null>(null)
   const [quickLog, setQuickLog] = useState<Project | null>(null)
   const [viewFocus, setViewFocus] = useState<{ view: 'topology' | 'projects'; id: string } | null>(null)
@@ -142,11 +150,22 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
   }, [query])
 
   useEffect(() => {
-    if (permission !== 'granted') return
-    void checkReminders(resources, today, language).catch((error: unknown) => {
+    const syncReminders = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage || (event.key !== reminderPreferenceKey && event.key !== null)) return
+      const enabled = readReminderPreference()
+      remindersEnabledRef.current = enabled
+      setRemindersEnabled(enabled)
+    }
+    window.addEventListener('storage', syncReminders)
+    return () => window.removeEventListener('storage', syncReminders)
+  }, [])
+
+  useEffect(() => {
+    if (permission !== 'granted' || !remindersEnabled) return
+    void checkReminders(resources, today, language, () => remindersEnabledRef.current).catch((error: unknown) => {
       console.warn('StackAtlas could not display a renewal reminder.', error)
     })
-  }, [permission, resources, today, language])
+  }, [permission, remindersEnabled, resources, today, language])
 
   useEffect(() => {
     if (!toast) return
@@ -236,6 +255,13 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
     } catch (error) {
       setToast({ message: 'Import failed. {detail}', error: true, backupError: error })
     }
+  }
+
+  function toggleReminders() {
+    const enabled = !remindersEnabledRef.current
+    remindersEnabledRef.current = enabled
+    setRemindersEnabled(enabled)
+    try { localStorage.setItem(reminderPreferenceKey, enabled ? 'on' : 'off') } catch { /* Keep the choice for this tab. */ }
   }
 
   async function enableNotifications() {
@@ -364,6 +390,7 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
             <WorkspaceOverview {...screenProps} />
           </>}
           {ready && view === 'renewals' && <Renewals {...screenProps} create={create} notifications={permission} enableNotifications={() => void enableNotifications()}
+            remindersEnabled={remindersEnabled} toggleReminders={toggleReminders}
             changeCurrency={(nextCurrency) => void changeCurrency(nextCurrency)} currencyDisabled={busy} />}
           {ready && view === 'projects' && <ExecutionQueue resources={resources} today={today} now={now} create={() => create('project')}
             focusCanvas={focusCanvas} logContext={setQuickLog} copyHandoff={copyHandoff}
