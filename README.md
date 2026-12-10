@@ -49,6 +49,8 @@ npx stackatlas --port 4300 --no-open
 
 Use a diff-review tool such as `patchscope` when you need to review the code change and a CI diagnosis tool such as `cifuse` when the build fails. Put the outcome and the next action in StackAtlas so you can resume them after switching projects.
 
+Use **Workspace templates** to add an Indie SaaS, Self-Hosted Homelab, or Multi-Env App example without replacing your saved resources. Each adds a project with a next step and linked infrastructure; their costs are illustrative.
+
 The first visit loads a sample workspace with three projects at different stages. The names and repository links are illustrative. Use **Reset** for a blank workspace. StackAtlas keeps saved workspaces as they are and only reloads the examples when you ask it to.
 
 <details>
