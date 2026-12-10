@@ -20,7 +20,7 @@ export default defineConfig({
         id: './',
         name: 'StackAtlas',
         short_name: 'StackAtlas',
-        description: 'Local-first infrastructure & dependency topology canvas for developers',
+        description: 'Local-first developer control plane for project context, next steps, and dependencies',
         start_url: './',
         scope: './',
         display: 'standalone',

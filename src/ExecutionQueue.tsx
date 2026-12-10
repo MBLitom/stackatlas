@@ -1,0 +1,91 @@
+import { useEffect, useRef } from 'react'
+import { ArrowUpRight, Crosshair, FolderKanban, GitBranch, Plus, Zap } from 'lucide-react'
+import { demoText } from './demo'
+import { byRecentActivity, getStatus, projectLinks, type Project, type Resource } from './model'
+import { usePreferences } from './preferences'
+import { InlineContext, LastTouched } from './ProjectContext'
+import { Badge, EmptyState, KindIcon, kindIcons } from './ui'
+
+const lanes = [
+  { title: 'Active / In progress', statuses: ['In progress'] },
+  { title: 'Paused / Blocked', statuses: ['Paused', 'Critical'] },
+  { title: 'Ready / Maintenance', statuses: ['Synced'] },
+] as const
+
+type QueueActions = {
+  focusCanvas: (resource: Resource) => void
+  logContext: (project: Project) => void
+}
+
+function ProjectCard({ project, resources, now, today, focused, focusCanvas, logContext }: QueueActions & {
+  project: Project
+  resources: Resource[]
+  today: string
+  now: number
+  focused: boolean
+}) {
+  const { t } = usePreferences()
+  const card = useRef<HTMLElement>(null)
+  const links = projectLinks(project, resources)
+  const latest = project.activity?.at(-1)
+  useEffect(() => {
+    if (!focused) return
+    card.current?.focus({ preventScroll: true })
+    card.current?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      block: 'nearest',
+    })
+  }, [focused])
+
+  return <article ref={card} tabIndex={-1} data-focused={focused} className="inventory-card project-card" aria-label={project.name}>
+    <div className="project-status"><Badge status={getStatus(project, today)} /><LastTouched project={project} now={now} /></div>
+    <div className="inventory-card-title"><KindIcon kind="project" /><div className="min-w-0"><h3 className="mono">{project.name}</h3>{project.stack && <p>{project.stack}</p>}</div></div>
+    {project.repository && <a className="text-link" href={project.repository} target="_blank" rel="noreferrer"><GitBranch size={14} />{t('Repository')} <ArrowUpRight size={12} /></a>}
+    <InlineContext project={project} field="nextSteps" />
+    {(project.status === 'Paused' || project.status === 'Critical') && <InlineContext project={project} field="pauseReason" />}
+    {latest && <div className="latest-context"><strong>{t(latest.summary ? 'Last log' : 'Last completed step')}</strong><p>{demoText(project.id, latest.summary || latest.completedStep || '', t)}</p></div>}
+    <div className="linked-stack">
+      <strong>{t('Linked stack')}</strong>
+      {links.length ? <div className="tag-row">{links.map((resource) => {
+        const Icon = kindIcons[resource.kind]
+        const kind = resource.kind === 'service' ? resource.serviceType : resource.kind === 'database' && resource.engine === 'Redis' ? 'Cache' : ({
+          domain: 'Domain', project: 'Project', database: 'Database', subscription: 'Subscription',
+        } as const)[resource.kind]
+        return <button className="node-tag mono" type="button" key={resource.id} title={t(kind)} onClick={() => focusCanvas(resource)}>
+          <Icon size={13} aria-hidden /><span>{resource.name}</span>
+        </button>
+      })}</div> : <p>{t('No linked resources')}</p>}
+    </div>
+    <div className="project-actions">
+      <button className="button primary" type="button" onClick={() => logContext(project)}><Zap size={15} />{t('Quick log context')}</button>
+      <button className="button" type="button" onClick={() => focusCanvas(project)}><Crosshair size={15} />{t('Focus on canvas')}</button>
+    </div>
+  </article>
+}
+
+export function ExecutionQueue({ resources, today, now, focus, create, focusCanvas, logContext }: QueueActions & {
+  resources: Resource[]
+  today: string
+  now: number
+  focus: { id: string } | null
+  create: () => void
+}) {
+  const { t } = usePreferences()
+  const projects = resources.filter((resource) => resource.kind === 'project').sort(byRecentActivity)
+  if (!projects.length) return <section className="panel"><EmptyState icon={<FolderKanban size={25} />} title={t('No projects in the queue.')}>
+    <p>{t('Add a project and record its next step to get started.')}</p>
+    <button type="button" className="button primary" onClick={create}><Plus size={15} />{t('Add project')}</button>
+  </EmptyState></section>
+  return <div className="kanban">
+    {lanes.map(({ title, statuses }) => {
+      const items = projects.filter((project) => statuses.some((status) => status === project.status))
+      return <section className="panel kanban-column" key={title}>
+        <header className="panel-header"><h2>{t(title)}</h2><span className="panel-count mono">{items.length}</span></header>
+        <div className="kanban-cards">
+          {items.length ? items.map((project) => <ProjectCard key={project.id} project={project} resources={resources} today={today} now={now}
+            focused={focus?.id === project.id} focusCanvas={focusCanvas} logContext={logContext} />) : <p className="empty-inline">{t('No projects')}</p>}
+        </div>
+      </section>
+    })}
+  </div>
+}

@@ -13,16 +13,12 @@
 </p>
 
 <p align="center">
-  <a href="https://brunnojob.github.io/stackatlas/">Live Demo</a> ·
+  <a href="https://stackatlas.me/">Live App</a> ·
   <a href="https://www.npmjs.com/package/stackatlas">npm Package</a> ·
   <a href="#github-action">GitHub Action</a>
 </p>
 
-## About
-
-StackAtlas is an Argo CD-inspired topology canvas for domains, projects, databases, and recurring infrastructure costs. Run it on `localhost` with `npx stackatlas`. It needs zero logins, zero API tokens, and zero cloud backend. Your workspace data is saved privately in your browser using IndexedDB.
-
-Follow a domain to the project it serves, see which databases each project uses, and trace the subscriptions that keep those resources running. New workspaces start empty. **Load Demo Stack** in the header adds example data and asks before replacing saved records.
+StackAtlas is the first tab you open before touching code. See where each project stopped, what its next step is, and which domains, databases, and services it depends on. It runs on localhost with zero login and zero API tokens. Your workspace stays in your browser's IndexedDB.
 
 ## Quick start
 
@@ -30,12 +26,12 @@ Follow a domain to the project it serves, see which databases each project uses,
 npx stackatlas
 ```
 
-Requires Node.js 22.12 or later. StackAtlas opens your browser at `http://localhost:4173` and uses the next free loopback port if 4173 is occupied.
+Use Node.js 22.12 or later. The CLI opens `http://localhost:4173` and uses the next free loopback port if 4173 is occupied. The same app is available at [https://stackatlas.me/](https://stackatlas.me/).
 
 <details>
-<summary><strong>CLI options</strong></summary>
+<summary>CLI options</summary>
 
-Use `--port` to set the starting port and `--no-open` to skip opening the browser.
+Use `--port` to set the starting port and `--no-open` to skip opening your browser.
 
 ```sh
 npx stackatlas --port 4300 --no-open
@@ -43,55 +39,38 @@ npx stackatlas --port 4300 --no-open
 
 </details>
 
-## Live Previews
+## Pick up a project
 
-**Dashboard, themes, and languages**
+1. Open **Execution Queue**. Read the last activity and next step, or check what needs to happen before a paused project can resume.
+2. Open the repository or click a linked domain, database, cache, worker, or API. **Focus on canvas** centers the project in the topology graph and opens its inspector. Use **View in Execution Queue** to jump back to the card.
+3. Mark the current step done and write its replacement. Use **Quick log context** from either view to record what you just finished and optionally connect a new or existing dependency.
 
-![StackAtlas workspace switching between Light, Matte, Black, English, and Brazilian Portuguese](docs/assets/preview-overview.gif)
+Use a diff-review tool such as `patchscope` when you need to review the code change and a CI diagnosis tool such as `cifuse` when the build fails. Put the outcome and the next action in StackAtlas so you can resume them after switching projects.
 
-**From topology to JSON backup**
-
-![StackAtlas on localhost adding a domain, inspecting its linked project, database, and subscription, and exporting JSON](docs/assets/preview-workflow.gif)
+The first visit loads a sample workspace with three projects at different stages. The names and repository links are illustrative. Use **Reset** for a blank workspace. StackAtlas keeps saved workspaces as they are and only reloads the examples when you ask it to.
 
 <details>
-<summary><strong>Themes &amp; Languages</strong></summary>
+<summary>Topology, renewals, and preferences</summary>
 
-- **Light** uses soft slate and white surfaces.
-- **Matte** uses low-glare graphite and is the default.
-- **Black** uses deep black with higher-contrast text and nodes.
-- **EN** and **PT-BR** switch interface labels, status, forms, dates, and currency formatting immediately.
+The **Topology Canvas** shows the connections between projects and their dependencies. The **Database Map** shows which projects depend on each instance. **Domains & Subscriptions** tracks recurring costs, renewal dates, browser reminders, and calendar exports.
 
-StackAtlas remembers both preferences in `localStorage`. Currency amounts are tracked in USD. Your saved names and notes retain the text you entered.
+The interface and the examples are available in **English** and **Brazilian Portuguese**. Choose **Light**, **Matte**, or **Obsidian Black**. StackAtlas remembers the language and theme locally.
+
+![The StackAtlas topology canvas and linked resource inspector](docs/assets/preview-workflow.gif)
 
 </details>
 
-<details>
-<summary><strong>Core Views</strong></summary>
+## Local data and backups
 
-| View | What it shows |
-| --- | --- |
-| Topology Graph | Linked domains, projects, databases, and subscriptions. Switch between graph and list, or inspect resources from the canvas. |
-| Domains &amp; Subscriptions | Renewal dates, registrars, billing cycles, recurring costs, browser alerts, and `.ics` calendar reminders. |
-| Execution Queue | Projects grouped by status, with repository links, technology, dependencies, and next steps. |
-| Database Map | Engines, environments, provider subscriptions, and the projects that depend on each database. |
+Use **Export JSON** to back up project context, activity history, and linked resources. **Import JSON** validates records and links before restoring them. Existing version 1 backups are supported. Keep backups private when they contain infrastructure details.
 
-</details>
-
-<details>
-<summary><strong>JSON Backup / Restore</strong></summary>
-
-Use **Export JSON** to download your workspace. **Import JSON** validates version 1 records and their relationships before restoring them. StackAtlas asks before replacing saved data.
-
-The browser separates data by origin, including the port. Reuse the same CLI port or export a backup to move between devices and origins. Keep backups private when they contain infrastructure details.
-
-</details>
+Each browser origin holds its own workspace. Reuse the same localhost port, or export and import a backup to move between ports, the hosted app, or devices.
 
 ## GitHub Action
 
-<details>
-<summary><strong>Validate a workspace in CI</strong></summary>
+[StackAtlas Workspace Check](https://github.com/marketplace/actions/stackatlas-workspace-check) validates a workspace backup, warns about upcoming domain renewals and unlinked recurring costs, and writes a GitHub Step Summary.
 
-Export a workspace to `stackatlas-workspace.json` and provide it in the runner's checkout. The action uses only Node.js built-ins. Invalid JSON, malformed records, duplicate IDs, and broken links fail the check. Domain expiration and unlinked recurring costs appear as warnings and in the GitHub Step Summary.
+Export a backup, name it `stackatlas-workspace.json`, and provide it in the runner's checkout. Use `@main` for backups with project activity or service dependencies. Workflows pinned to `@v0.2.0` can continue to validate backups from that version.
 
 ```yaml
 name: StackAtlas check
@@ -110,22 +89,19 @@ jobs:
           warn-days: '30'
 ```
 
-The action follows project-to-database links when checking whether a subscription serves a project. The same validator can run locally.
+Run the same validator locally.
 
 ```sh
 node bin/action.js --warn-days 30 stackatlas-workspace.json
 ```
-
-</details>
 
 ## Development
 
 ```sh
 npm ci
 npm run dev
-npm run typecheck
 npm run build
 npm pack --dry-run
 ```
 
-The same relative build serves GitHub Pages and the npm CLI. [Pages workflow](.github/workflows/pages.yml)
+The same relative production build serves GitHub Pages and the npm CLI. [Pages workflow](.github/workflows/pages.yml)

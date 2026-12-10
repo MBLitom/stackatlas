@@ -1,27 +1,30 @@
-import { memo, useMemo } from 'react'
-import { Background, BackgroundVariant, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
+import { memo, useEffect, useMemo, useRef } from 'react'
+import { Background, BackgroundVariant, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, useStore, type Edge, type Node, type NodeProps } from '@xyflow/react'
 import { ArrowUpRight, Crosshair, GitFork, List, Maximize, Minus, Network, Plus } from 'lucide-react'
 import { getStatus, kindLabels, resourceKinds, type Resource, type ResourceKind, type Status } from './model'
 import { Badge, EmptyState, KindIcon, kindIcons } from './ui'
 import { displayChoice, type Translator } from './i18n'
 import { usePreferences } from './preferences'
+import { demoText } from './demo'
 
 export type GraphMode = 'graph' | 'list'
 
 type ResourceNode = Node<{ resource: Resource; status: Status; incoming: boolean; outgoing: boolean }, 'resource'>
-function resourceSubtitle(resource: Resource, t: Translator) {
+function resourceSubtitle(resource: Resource, t: Translator, money: (amount: number) => string) {
   switch (resource.kind) {
     case 'domain': return resource.registrar
     case 'project': return resource.stack || t('Project')
     case 'database': return `${displayChoice(resource.engine, t)} · ${t(resource.environment)}`
-    case 'subscription': return `${resource.provider} · ${t(resource.cycle)}`
+    case 'service': return `${t(resource.serviceType)} · ${t(resource.environment)}`
+    case 'subscription': return `${resource.provider} · ${money(resource.amount)} / ${t(resource.cycle === 'Monthly' ? 'mo' : 'yr')}`
   }
 }
 
 const GraphNode = memo(function GraphNode({ data }: NodeProps<ResourceNode>) {
-  const { t } = usePreferences()
+  const { t, money } = usePreferences()
   const { resource, status, incoming, outgoing } = data
-  const subtitle = resourceSubtitle(resource, t)
+  const subtitle = resourceSubtitle(resource, t, money)
+  const nextStep = resource.kind === 'project' && demoText(resource.id, resource.nextSteps, t)
   return (
     <div className="graph-node" data-kind={resource.kind}>
       {incoming && <Handle type="target" position={Position.Left} />}
@@ -33,6 +36,7 @@ const GraphNode = memo(function GraphNode({ data }: NodeProps<ResourceNode>) {
         </div>
       </div>
       <Badge status={status} />
+      {nextStep && <div className="node-next-step" title={nextStep}>{nextStep}</div>}
       {outgoing && <Handle type="source" position={Position.Right} />}
     </div>
   )
@@ -58,8 +62,10 @@ function buildTopology(resources: Resource[], today: string, t: Translator) {
 
   for (const resource of resources) {
     if (resource.kind === 'domain' && resource.projectId) connect(resource, resource.projectId)
-    if (resource.kind === 'project') resource.databaseIds.forEach((id) => connect(resource, id))
-    if (resource.kind === 'project' || resource.kind === 'database') {
+    if (resource.kind === 'project') {
+      for (const id of [...resource.databaseIds, ...resource.serviceIds ?? []]) connect(resource, id)
+    }
+    if ('subscriptionIds' in resource) {
       resource.subscriptionIds.forEach((id) => connect(resource, id))
     }
   }
@@ -68,7 +74,7 @@ function buildTopology(resources: Resource[], today: string, t: Translator) {
     resources.filter((resource) => resource.kind === kind).map((resource, row) => ({
       id: resource.id,
       type: 'resource',
-      position: { x: column * 254, y: row * 110 },
+      position: { x: column * 240, y: row * 132 },
       draggable: false,
       connectable: false,
       ariaLabel: t('Inspect {kind} {name}', { kind: t(kindLabels[kind].name).toLowerCase(), name: resource.name }),
@@ -78,9 +84,31 @@ function buildTopology(resources: Resource[], today: string, t: Translator) {
   return { nodes, edges }
 }
 
-function GraphControls() {
+function GraphControls({ focus }: { focus: { id: string } | null }) {
   const { t } = usePreferences()
-  const { zoomIn, zoomOut, fitView } = useReactFlow()
+  const { zoomIn, zoomOut, fitView, setCenter, getInternalNode, viewportInitialized } = useReactFlow<ResourceNode>()
+  const measured = useStore((state) => {
+    if (!state.width || !state.height || !state.nodeLookup.size) return false
+    if (focus) return Boolean(state.nodeLookup.get(focus.id)?.measured.width)
+    return Array.from(state.nodeLookup.values()).every((node) => Boolean(node.measured.width))
+  })
+  const fitted = useRef(false)
+
+  useEffect(() => {
+    if (!measured || !viewportInitialized) return
+    if (focus) {
+      const node = getInternalNode(focus.id)
+      if (!node?.measured.width || !node.measured.height) return
+      const { x, y } = node.internals.positionAbsolute
+      const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280
+      fitted.current = true
+      void setCenter(x + node.measured.width / 2, y + node.measured.height / 2, { zoom: 1.15, duration })
+    } else if (!fitted.current) {
+      fitted.current = true
+      void fitView({ padding: 0.115, maxZoom: 1.06 })
+    }
+  }, [fitView, focus, getInternalNode, measured, setCenter, viewportInitialized])
+
   return (
     <div className="graph-controls" aria-label={t('Graph controls')}>
       <button type="button" title={t('Zoom in')} aria-label={t('Zoom in')} onClick={() => void zoomIn({ duration: 160 })}><Plus size={17} /></button>
@@ -90,16 +118,19 @@ function GraphControls() {
   )
 }
 
-export function Topology({ resources, today, mode, setMode, inspect, create }: {
+export function Topology({ resources, today, mode, setMode, inspect, create, focus, selectedId }: {
   resources: Resource[]
   today: string
   mode: GraphMode
   setMode: (mode: GraphMode) => void
   inspect: (resource: Resource) => void
   create: (kind: ResourceKind) => void
+  focus: { id: string } | null
+  selectedId?: string
 }) {
   const { t, theme } = usePreferences()
   const { nodes, edges } = useMemo(() => buildTopology(resources, today, t), [resources, today, t])
+  const selectedNodes = useMemo(() => nodes.map((node) => ({ ...node, selected: node.id === selectedId })), [nodes, selectedId])
   return (
     <section className="panel topology-panel" aria-labelledby="dependency-heading">
       <header className="panel-header topology-header">
@@ -125,8 +156,8 @@ export function Topology({ resources, today, mode, setMode, inspect, create }: {
       )}
       {nodes.length > 0 && mode === 'graph' && (
         <div className="graph-viewport">
-          <ReactFlowProvider>
-            <ReactFlow<ResourceNode> key={nodes.map((node) => node.id).join(':')} nodes={nodes} edges={edges} nodeTypes={nodeTypes}
+          <ReactFlowProvider key={nodes.map((node) => node.id).join(':')}>
+            <ReactFlow<ResourceNode> nodes={selectedNodes} edges={edges} nodeTypes={nodeTypes}
               onNodeClick={(_, node) => inspect(node.data.resource)}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' && event.key !== ' ') return
@@ -134,7 +165,7 @@ export function Topology({ resources, today, mode, setMode, inspect, create }: {
                 const selected = nodes.find((node) => node.id === element.closest<HTMLElement>('.react-flow__node')?.dataset.id)
                 if (selected) { event.preventDefault(); inspect(selected.data.resource) }
               }}
-              fitView fitViewOptions={{ padding: 0.115, maxZoom: 1.06 }} minZoom={0.1} maxZoom={2}
+              minZoom={0.1} maxZoom={2}
               nodesDraggable={false} nodesConnectable={false} edgesFocusable={false}
               panOnDrag zoomOnDoubleClick={false} colorMode={theme === 'light' ? 'light' : 'dark'}
               ariaLabelConfig={{
@@ -143,7 +174,7 @@ export function Topology({ resources, today, mode, setMode, inspect, create }: {
                 'edge.a11yDescription.default': t('Press Enter or Space to select a connection. Press Escape to clear the selection.'),
               }} proOptions={{ hideAttribution: true }}>
               <Background variant={BackgroundVariant.Dots} color="var(--grid-dot)" gap={19} size={1} />
-              <GraphControls />
+              <GraphControls focus={focus} />
             </ReactFlow>
           </ReactFlowProvider>
           <div className="canvas-hint mono"><Crosshair size={12} /> {t('Drag to pan · Scroll to zoom')}</div>

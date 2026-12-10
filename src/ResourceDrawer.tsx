@@ -1,10 +1,12 @@
 import { cloneElement, useId, useState, type FormEvent, type ReactElement } from 'react'
-import { ArrowUpRight, CalendarDays, Save, Trash2 } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, FolderKanban, Save, Trash2, Zap } from 'lucide-react'
 import { exportReminder } from './files'
 import { displayChoice, displayError } from './i18n'
 import { usePreferences } from './preferences'
-import { cycles, databaseStatuses, engines, environments, getStatus, isRenewal, kindLabels, projectStatuses, resourceSchema, type Resource } from './model'
-import { Badge, CloseButton, KindIcon, Modal } from './ui'
+import { contextLimit, cycles, databaseStatuses, engines, environments, getStatus, isRenewal, kindLabels, projectLinks, projectStatuses, resourceSchema, serviceTypes, type Project, type Resource } from './model'
+import { Badge, CloseButton, KindIcon, Modal, kindIcons } from './ui'
+import { demoText } from './demo'
+import { LastTouched } from './ProjectContext'
 
 function Field({ label, children }: { label: string; children: ReactElement<{ 'aria-labelledby'?: string }> }) {
   const labelId = useId()
@@ -13,7 +15,7 @@ function Field({ label, children }: { label: string; children: ReactElement<{ 'a
 
 function Choices({ options, value, onChange, 'aria-labelledby': labelledBy }: { options: readonly string[]; value: string; onChange: (value: string) => void; 'aria-labelledby'?: string }) {
   const { t } = usePreferences()
-  return <select value={value} aria-labelledby={labelledBy} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option} value={option}>{displayChoice(option, t)}</option>)}</select>
+  return <select value={value} aria-labelledby={labelledBy} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option} value={option}>{option === 'Synced' ? t('Live') : displayChoice(option, t)}</option>)}</select>
 }
 
 function Links({ title, options, selected, onChange }: {
@@ -37,14 +39,18 @@ function Links({ title, options, selected, onChange }: {
   )
 }
 
-export function ResourceDrawer({ resource, existing, resources, today, close, save, remove }: {
+export function ResourceDrawer({ resource, existing, resources, today, now, close, save, remove, focusQueue, logContext, focusCanvas }: {
   resource: Resource
   existing: boolean
   resources: Resource[]
   today: string
+  now: number
   close: () => void
   save: (resource: Resource) => Promise<void>
   remove: (id: string) => Promise<void>
+  focusQueue: (project: Project) => void
+  logContext: (project: Project) => void
+  focusCanvas: (resource: Resource) => void
 }) {
   const { t, language } = usePreferences()
   const [draft, setDraft] = useState(resource)
@@ -54,8 +60,11 @@ export function ResourceDrawer({ resource, existing, resources, today, close, sa
 
   const projects = resources.filter((item) => item.kind === 'project')
   const databases = resources.filter((item) => item.kind === 'database')
+  const services = resources.filter((item) => item.kind === 'service')
   const subscriptions = resources.filter((item) => item.kind === 'subscription')
-  const linkedProjects = projects.filter((project) => draft.kind === 'database' ? project.databaseIds.includes(draft.id) : project.subscriptionIds.includes(draft.id))
+  const linkedProjects = draft.kind === 'project' ? [] : projects.filter((project) => projectLinks(project, resources).some((linked) => (
+    linked.id === draft.id || (draft.kind === 'subscription' && 'subscriptionIds' in linked && linked.subscriptionIds.includes(draft.id))
+  )))
   const closeIfIdle = () => { if (!working) close() }
 
   async function perform(action: () => Promise<void>) {
@@ -80,9 +89,9 @@ export function ResourceDrawer({ resource, existing, resources, today, close, sa
         name: draft.kind === 'domain' ? 'Domain name' : 'Name',
         registrar: 'Registrar', expiresOn: 'Expiration date', annualCost: 'Annual cost (USD)',
         projectId: 'Linked project', status: 'Status', stack: 'Stack', repository: 'Repository URL',
-        nextSteps: 'Next steps', databaseIds: 'Linked databases', subscriptionIds: 'Linked subscriptions',
+        nextSteps: 'Next step', pauseReason: 'Pause reason', databaseIds: 'Linked databases', serviceIds: 'Linked services', subscriptionIds: 'Linked subscriptions',
         engine: 'Engine', environment: 'Environment', provider: 'Provider', cycle: 'Billing cycle',
-        amount: 'Amount (USD)', billsOn: 'Next billing date', notes: 'Notes',
+        amount: 'Amount (USD)', billsOn: 'Next billing date', notes: 'Notes', serviceType: 'Service type',
       } as const
       const field = labels[String(issue.path[0]) as keyof typeof labels] ?? 'Resource'
       setError(t('Invalid value at {field}. {detail}', {
@@ -104,10 +113,29 @@ export function ResourceDrawer({ resource, existing, resources, today, close, sa
         </div>
         <CloseButton onClick={closeIfIdle} />
       </header>
-      {existing && <div className="drawer-meta"><Badge status={getStatus(resource, today)} /><span className="mono" title={draft.id}>{draft.id}</span></div>}
+      {existing && <div className="drawer-meta"><Badge status={getStatus(resource, today)} />
+        {resource.kind === 'project' ? <LastTouched project={resource} now={now} /> : <span className="mono" title={draft.id}>{draft.id}</span>}
+      </div>}
+      {existing && resource.kind === 'project' && <div className="inspector-actions">
+        <button type="button" className="button primary" disabled={working} onClick={() => {
+          if (draft !== resource) setError(t('Save your edits before opening the context log.'))
+          else logContext(resource)
+        }}><Zap size={15} />{t('Quick log context')}</button>
+        <button type="button" className="button" disabled={working} onClick={() => {
+          if (draft !== resource) setError(t('Save your edits before jumping to the queue.'))
+          else focusQueue(resource)
+        }}><FolderKanban size={15} />{t('View in Execution Queue')}</button>
+      </div>}
       <form className="drawer-form" noValidate onSubmit={submit}>
         <div className="drawer-body">
+          {error && <p role="alert" className="form-error">{error}</p>}
           <fieldset className="form-fields" disabled={working}>
+            {draft.kind === 'project' && <>
+              <Field label={t('Next step')}><textarea maxLength={contextLimit} value={demoText(draft.id, draft.nextSteps, t)} onChange={(event) => setDraft({ ...draft, nextSteps: event.target.value })} rows={3} /></Field>
+              {(draft.status === 'Paused' || draft.status === 'Critical') && <div className="blocker-field inspector-blocker">
+                <Field label={t('Pause reason')}><textarea maxLength={contextLimit} value={demoText(draft.id, draft.pauseReason ?? '', t)} onChange={(event) => setDraft({ ...draft, pauseReason: event.target.value })} rows={3} /></Field>
+              </div>}
+            </>}
             <Field label={t(draft.kind === 'domain' ? 'Domain name' : 'Name')}><input required maxLength={120} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder={draft.kind === 'domain' ? 'example.com' : undefined} /></Field>
             {draft.kind === 'domain' && <>
               <Field label={t('Registrar')}><input required maxLength={120} value={draft.registrar} onChange={(event) => setDraft({ ...draft, registrar: event.target.value })} /></Field>
@@ -127,8 +155,16 @@ export function ResourceDrawer({ resource, existing, resources, today, close, sa
               <Field label={t('Status')}><Choices options={projectStatuses} value={draft.status} onChange={(value) => setDraft({ ...draft, status: value as typeof draft.status })} /></Field>
               <Field label={t('Stack')}><input maxLength={160} value={draft.stack} onChange={(event) => setDraft({ ...draft, stack: event.target.value })} placeholder="React · TypeScript" /></Field>
               <Field label={t('Repository URL')}><input type="url" maxLength={500} value={draft.repository} onChange={(event) => setDraft({ ...draft, repository: event.target.value })} placeholder="https://github.com/owner/repo" /></Field>
-              <Field label={t('Next steps')}><textarea maxLength={3000} value={draft.nextSteps} onChange={(event) => setDraft({ ...draft, nextSteps: event.target.value })} rows={3} /></Field>
               <Links title={t('Linked databases')} options={databases} selected={draft.databaseIds} onChange={(databaseIds) => setDraft({ ...draft, databaseIds })} />
+              <Links title={t('Linked services')} options={services} selected={draft.serviceIds ?? []} onChange={(serviceIds) => setDraft({ ...draft, serviceIds })} />
+              <Links title={t('Linked subscriptions')} options={subscriptions} selected={draft.subscriptionIds} onChange={(subscriptionIds) => setDraft({ ...draft, subscriptionIds })} />
+            </>}
+            {draft.kind === 'service' && <>
+              <div className="field-grid">
+                <Field label={t('Service type')}><Choices options={serviceTypes} value={draft.serviceType} onChange={(value) => setDraft({ ...draft, serviceType: value as typeof draft.serviceType })} /></Field>
+                <Field label={t('Environment')}><Choices options={environments} value={draft.environment} onChange={(value) => setDraft({ ...draft, environment: value as typeof draft.environment })} /></Field>
+              </div>
+              <Field label={t('Status')}><Choices options={databaseStatuses} value={draft.status} onChange={(value) => setDraft({ ...draft, status: value as typeof draft.status })} /></Field>
               <Links title={t('Linked subscriptions')} options={subscriptions} selected={draft.subscriptionIds} onChange={(subscriptionIds) => setDraft({ ...draft, subscriptionIds })} />
             </>}
             {draft.kind === 'database' && <>
@@ -147,17 +183,33 @@ export function ResourceDrawer({ resource, existing, resources, today, close, sa
               </div>
               <Field label={t('Next billing date')}><input required type="date" value={draft.billsOn} onChange={(event) => setDraft({ ...draft, billsOn: event.target.value })} /></Field>
             </>}
-            <Field label={t('Notes')}><textarea maxLength={3000} value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} rows={3} placeholder={draft.kind === 'database' ? t('Organizational metadata only. Leave out credentials.') : undefined} /></Field>
+            <Field label={t('Notes')}><textarea maxLength={contextLimit} value={demoText(draft.id, draft.notes, t)} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} rows={3} placeholder={draft.kind === 'database' || draft.kind === 'service' ? t('Organizational metadata only. Leave out credentials.') : undefined} /></Field>
           </fieldset>
-          {(draft.kind === 'database' || draft.kind === 'subscription') && existing && (
+          {existing && resource.kind === 'project' && <>
+            <section className="dependents">
+              <h3>{t('Linked stack')}</h3>
+              <div className="tag-row">{projectLinks(resource, resources).map((item) => {
+                const Icon = kindIcons[item.kind]
+                return <button className="node-tag mono" type="button" key={item.id} disabled={draft !== resource || working} onClick={() => focusCanvas(item)}><Icon size={13} />{item.name}</button>
+              })}</div>
+            </section>
+            {resource.activity?.length ? <details className="context-history">
+              <summary>{t('Context history')}</summary>
+              <ol>{[...resource.activity].reverse().map((entry, index) => <li key={`${entry.at}:${index}`}>
+                <time dateTime={entry.at}>{new Date(entry.at).toLocaleString(language)}</time>
+                {entry.completedStep && <p>{t('Completed: {step}', { step: demoText(resource.id, entry.completedStep, t) })}</p>}
+                {entry.summary && <p>{demoText(resource.id, entry.summary, t)}</p>}
+              </li>)}</ol>
+            </details> : null}
+          </>}
+          {draft.kind !== 'project' && existing && (
             <section className="dependents">
               <h3>{t('Dependent projects')}</h3>
-              {linkedProjects.length ? <ul>{linkedProjects.map((project) => <li key={project.id} className="mono">{project.name}</li>)}</ul> : <p className="empty-inline">{t('No direct dependents')}</p>}
+              {linkedProjects.length ? <div className="tag-row">{linkedProjects.map((project) => <button type="button" className="node-tag mono" disabled={draft !== resource || working} onClick={() => focusCanvas(project)} key={project.id}>{project.name}</button>)}</div> : <p className="empty-inline">{t('No direct dependents')}</p>}
             </section>
           )}
           {resource.kind === 'project' && resource.repository && <a className="text-link" href={resource.repository} target="_blank" rel="noreferrer">{t('Open repository')} <ArrowUpRight size={13} /></a>}
           {existing && isRenewal(resource) && <button type="button" className="button reminder-button" onClick={() => exportReminder(resource, t, language)}><CalendarDays size={15} />{t('Export .ics Reminder')}</button>}
-          {error && <p role="alert" className="form-error">{error}</p>}
         </div>
         <footer className="drawer-footer">
           {confirmDelete ? <>

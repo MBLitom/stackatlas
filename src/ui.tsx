@@ -1,13 +1,14 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Box, CircleAlert, CircleCheck, Database as DatabaseIcon, Globe2, Layers3, Pause, Timer, X, Zap } from 'lucide-react'
+import { Box, CircleAlert, CircleCheck, Database as DatabaseIcon, Globe2, Layers3, Pause, Server, Timer, X, Zap } from 'lucide-react'
 import type { ResourceKind, Status } from './model'
 import { usePreferences } from './preferences'
 
-export const kindIcons = { domain: Globe2, project: Box, database: DatabaseIcon, subscription: Layers3 }
+export const kindIcons = { domain: Globe2, project: Box, database: DatabaseIcon, service: Server, subscription: Layers3 }
 
 const statusIcons = {
   Healthy: CircleCheck,
   Synced: CircleCheck,
+  Live: CircleCheck,
   'Expiring soon': Timer,
   Critical: CircleAlert,
   'In progress': Zap,
@@ -22,7 +23,7 @@ export function KindIcon({ kind }: { kind: ResourceKind }) {
 export function Badge({ status }: { status: Status }) {
   const { t } = usePreferences()
   const Icon = statusIcons[status]
-  const tone = status === 'Healthy' || status === 'Synced' ? 'good'
+  const tone = status === 'Healthy' || status === 'Synced' || status === 'Live' ? 'good'
     : status === 'Critical' ? 'critical' : status === 'Paused' ? 'muted'
       : status === 'Expiring soon' ? 'warning' : 'progress'
   return <span className="badge" data-tone={tone}><Icon size={11} strokeWidth={2} aria-hidden />{t(status)}</span>

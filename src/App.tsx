@@ -1,30 +1,33 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowDownToLine, ArrowUpRight, ArrowUpToLine, CalendarDays, Check, ChevronDown, ChevronRight, Database, FlaskConical, FolderKanban, HardDrive, Languages, Network, Plus, RotateCcw, SunMoon } from 'lucide-react'
-import { deleteResource, readWorkspace, replaceWorkspace, saveResource } from './storage'
-import { kindLabels, localDate, makeDemo, makeResource, resourceKinds, type Resource, type ResourceKind } from './model'
+import { deleteResource, initializeWorkspace, readWorkspace, replaceWorkspace, saveResource } from './storage'
+import { kindLabels, localDate, makeResource, resourceKinds, type Project, type Resource, type ResourceKind } from './model'
+import { makeDemo } from './demo'
 import { describeBackupError, exportWorkspace, readBackup } from './files'
 import { checkReminders } from './reminders'
 import type { Language, Message } from './i18n'
 import { themes, usePreferences } from './preferences'
 import { Topology, type GraphMode } from './Topology'
-import { DatabaseMap, ExecutionQueue, Renewals, TopologyStats, WorkspaceOverview } from './Screens'
+import { DatabaseMap, Renewals, TopologyStats, WorkspaceOverview } from './Screens'
+import { ExecutionQueue } from './ExecutionQueue'
+import { QuickContext } from './ProjectContext'
 import { ResourceDrawer } from './ResourceDrawer'
 import { CloseButton, KindIcon, Modal } from './ui'
 
 const views = {
-  topology: { label: 'Topology', title: 'Infrastructure Topology', description: 'Map the relationships across your infrastructure.', icon: Network },
-  renewals: { label: 'Domains & Subscriptions', title: 'Domains & Subscriptions', description: 'Track renewal dates, recurring costs, and billing reminders.', icon: CalendarDays },
-  projects: { label: 'Execution Queue', title: 'Execution Queue', description: 'Track project status, dependencies, and next steps.', icon: FolderKanban },
+  projects: { label: 'Execution Queue', title: 'Execution Queue', description: 'Local-first developer control plane — pick up any project where you left off, see its next step, and map every domain, database & service it depends on.', icon: FolderKanban },
+  topology: { label: 'Topology Canvas', title: 'Topology Canvas', description: 'Trace what each project depends on and open its next step from the map.', icon: Network },
   databases: { label: 'Database Map', title: 'Database Map', description: 'Inventory your database instances and the projects that depend on them.', icon: Database },
+  renewals: { label: 'Domains & Subscriptions', title: 'Domains & Subscriptions', description: 'Track renewal dates, recurring costs, and billing reminders.', icon: CalendarDays },
 } as const
 type View = keyof typeof views
-const themeLabels = { light: 'Light', matte: 'Matte', black: 'Black' } as const
+const themeLabels = { light: 'Light', matte: 'Matte', black: 'Obsidian Black' } as const
 const emptyResources: Resource[] = []
 
 function getView(): View {
   const hash = window.location.hash.slice(1)
-  return Object.hasOwn(views, hash) ? hash as View : 'topology'
+  return Object.hasOwn(views, hash) ? hash as View : 'projects'
 }
 
 function getGraphMode(): GraphMode {
@@ -77,16 +80,20 @@ export default function App() {
   })
   const [view, setView] = useState(getView)
   const [graphMode, setGraphMode] = useState(getGraphMode)
-  const [today, setToday] = useState(localDate)
+  const [now, setNow] = useState(Date.now)
+  const [seedError, setSeedError] = useState(false)
   const [permission, setPermission] = useState(notificationPermission)
   const [selection, setSelection] = useState<{ resource: Resource; existing: boolean } | null>(null)
+  const [quickLog, setQuickLog] = useState<Project | null>(null)
+  const [viewFocus, setViewFocus] = useState<{ view: 'topology' | 'projects'; id: string } | null>(null)
   const [confirmation, setConfirmation] = useState<{ title: Message; detail: Message; label: Message; resources: Resource[]; message: Message; count?: number; destructive?: boolean } | null>(null)
   const [toast, setToast] = useState<{ message: Message; error?: boolean; backupError?: unknown } | null>(null)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   const resources = query?.workspace?.resources ?? emptyResources
-  const ready = Boolean(query && !query.error)
+  const ready = Boolean(query?.workspace && !query.error)
+  const today = localDate(new Date(now))
   const active = views[view]
 
   useEffect(() => {
@@ -96,11 +103,17 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const updateContext = () => { setToday(localDate()); setPermission(notificationPermission()) }
+    const updateContext = () => { setNow(Date.now()); setPermission(notificationPermission()) }
     const timer = window.setInterval(updateContext, 60_000)
     window.addEventListener('focus', updateContext)
     return () => { window.clearInterval(timer); window.removeEventListener('focus', updateContext) }
   }, [])
+
+  useEffect(() => {
+    if (query && !query.error && !query.workspace) {
+      void initializeWorkspace(() => makeDemo(t)).catch(() => setSeedError(true))
+    }
+  }, [query, t])
 
   useEffect(() => {
     if (permission !== 'granted') return
@@ -116,6 +129,7 @@ export default function App() {
   }, [toast])
 
   function changeMode(mode: GraphMode) {
+    setViewFocus(null)
     setGraphMode(mode)
     try {
       localStorage.setItem('stackatlas:graph-mode', mode)
@@ -129,6 +143,7 @@ export default function App() {
     try {
       await replaceWorkspace(resourcesToSave)
       setSelection(null)
+      setViewFocus(null)
       setConfirmation(null)
       setToast({ message })
     } catch {
@@ -175,22 +190,43 @@ export default function App() {
   }
 
   const create = (kind: ResourceKind) => { if (ready) setSelection({ resource: makeResource(kind, today), existing: false }) }
-  const inspect = (resource: Resource) => setSelection({ resource, existing: true })
+  const inspect = (resource: Resource) => {
+    if (viewFocus?.id !== resource.id) setViewFocus(null)
+    setSelection({ resource, existing: true })
+  }
+  const focusCanvas = (resource: Resource) => {
+    setViewFocus({ view: 'topology', id: resource.id })
+    setSelection({ resource, existing: true })
+    if (view !== 'topology') window.location.hash = 'topology'
+  }
+  const focusQueue = (project: Project) => {
+    setSelection(null)
+    setViewFocus({ view: 'projects', id: project.id })
+    if (view !== 'projects') window.location.hash = 'projects'
+  }
+  function finishLog(project: Project) {
+    setQuickLog(null)
+    setNow(Date.now())
+    if (selection?.resource.id === project.id) setSelection({ resource: project, existing: true })
+    setToast({ message: 'Context saved' })
+  }
+
   const screenProps = { resources, today, inspect }
+  const canvasFocus = viewFocus?.view === 'topology' && resources.some(({ id }) => id === viewFocus.id) ? viewFocus : null
 
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>{t('Skip to content')}</a>
       <aside className="sidebar">
-        <a href="#topology" className="brand">
+        <a href="#projects" className="brand" onClick={() => setViewFocus(null)}>
           <img src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width="36" height="36" />
-          <div><span>StackAtlas</span><small>{t('Local control plane')}</small></div>
+          <div><span>StackAtlas</span><small>{t('Developer control plane')}</small></div>
         </a>
         <nav aria-label={t('Workspace')} className="workspace-nav">
           <div className="nav-label">{t('Workspace')}</div>
           {(Object.keys(views) as View[]).map((key) => {
             const { label, icon: Icon } = views[key]
-            return <a key={key} href={`#${key}`} aria-current={view === key ? 'page' : undefined}><Icon size={17} strokeWidth={1.7} /><span>{t(label)}</span>{view === key && <ChevronRight className="nav-chevron" size={15} />}</a>
+            return <a key={key} href={`#${key}`} onClick={() => setViewFocus(null)} aria-current={view === key ? 'page' : undefined}><Icon size={17} strokeWidth={1.7} /><span>{t(label)}</span>{view === key && <ChevronRight className="nav-chevron" size={15} />}</a>
           })}
         </nav>
         <div className="sidebar-footer">
@@ -232,22 +268,26 @@ export default function App() {
               ? <button type="button" className="button primary" onClick={() => create(view === 'projects' ? 'project' : 'database')}><Plus size={17} />{t(view === 'projects' ? 'Add project' : 'Add database')}</button>
               : <AddMenu create={create} />)}
           </header>
-          {!query && <div className="panel notice" role="status">{t('Opening browser storage…')}</div>}
-          {query?.error && <div className="panel notice" role="alert">{t('IndexedDB could not open. Check your browser’s site storage settings and reload.')}</div>}
+          {!ready && !query?.error && !seedError && <div className="panel notice" role="status">{t('Opening browser storage…')}</div>}
+          {!ready && (query?.error || seedError) && <div className="panel notice" role="alert">{t('IndexedDB could not open. Check your browser’s site storage settings and reload.')}</div>}
           {ready && view === 'topology' && <>
+            <Topology {...screenProps} mode={canvasFocus ? 'graph' : graphMode} setMode={changeMode} create={create}
+              focus={canvasFocus} selectedId={selection?.existing ? selection.resource.id : canvasFocus?.id} />
             <TopologyStats resources={resources} today={today} />
-            <Topology {...screenProps} mode={graphMode} setMode={changeMode} create={create} />
             <WorkspaceOverview {...screenProps} />
           </>}
           {ready && view === 'renewals' && <Renewals {...screenProps} create={create} notifications={permission} enableNotifications={() => void enableNotifications()} />}
-          {ready && view === 'projects' && <ExecutionQueue {...screenProps} />}
+          {ready && view === 'projects' && <ExecutionQueue resources={resources} today={today} now={now} create={() => create('project')}
+            focusCanvas={focusCanvas} logContext={setQuickLog} focus={viewFocus?.view === 'projects' ? viewFocus : null} />}
           {ready && view === 'databases' && <DatabaseMap {...screenProps} create={create} />}
         </main>
       </div>
-      {selection && <ResourceDrawer key={selection.resource.id} {...selection} resources={resources} today={today}
+      {selection && <ResourceDrawer key={selection.resource.kind === 'project' ? `${selection.resource.id}:${selection.resource.updatedAt ?? ''}` : selection.resource.id}
+        {...selection} resources={resources} today={today} now={now} focusQueue={focusQueue} logContext={setQuickLog} focusCanvas={focusCanvas}
         close={() => setSelection(null)}
-        save={async (resource) => { await saveResource(resource, selection.existing); setSelection(null); setToast({ message: 'Resource saved' }) }}
+        save={async (resource) => { await saveResource(resource, selection.existing ? selection.resource : null); setSelection(null); setToast({ message: 'Resource saved' }) }}
         remove={async (id) => { await deleteResource(id); setSelection(null); setToast({ message: 'Resource deleted' }) }} />}
+      {quickLog && <QuickContext project={quickLog} resources={resources} close={() => setQuickLog(null)} saved={finishLog} />}
       {confirmation && <Modal close={() => { if (!busy) setConfirmation(null) }} labelledBy="confirm-heading">
         <header><h2 id="confirm-heading">{t(confirmation.title)}</h2><CloseButton onClick={() => { if (!busy) setConfirmation(null) }} /></header>
         <p>{t(confirmation.detail, { count: confirmation.count ?? 0 })}</p>

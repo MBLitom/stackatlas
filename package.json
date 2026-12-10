@@ -1,6 +1,6 @@
 {
   "name": "stackatlas",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "bin": {
     "stackatlas": "bin/cli.js"
@@ -12,12 +12,12 @@
     "package.json"
   ],
   "license": "MIT",
-  "description": "Local-first infrastructure & dependency topology canvas for developers",
+  "description": "Local-first developer control plane for project context, next steps, and dependencies",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/brunnojob/stackatlas.git"
   },
-  "homepage": "https://brunnojob.github.io/stackatlas/",
+  "homepage": "https://stackatlas.me/",
   "keywords": [
     "argo-cd",
     "cli",

@@ -13,11 +13,19 @@ const ids = (value) => Array.isArray(value) && value.every(id)
 const money = (value) => Number.isFinite(value) && value >= 0 && value <= 999_999_999
 const oneOf = (...choices) => (value) => choices.includes(value)
 const matches = (pattern) => (value) => typeof value === 'string' && pattern.test(value)
+const optional = (valid) => (value) => value === undefined || valid(value)
 const statuses = ['Paused', 'Critical']
 const date = (value) => {
   if (!matches(/^\d{4}-\d{2}-\d{2}$/)(value)) return false
   const time = Date.parse(value)
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value
+}
+const timestamp = (value) => matches(/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?Z$/)(value)
+  && date(value.slice(0, 10))
+
+function fieldsValid(value, fields) {
+  return object(value) && Object.keys(value).every((key) => Object.hasOwn(fields, key))
+    && Object.entries(fields).every(([key, valid]) => valid(value[key]))
 }
 const repository = (value) => {
   if (!text(500)(value)) return false
@@ -41,9 +49,17 @@ const shapes = {
   project: {
     ...common, status: oneOf('Synced', 'In progress', ...statuses), stack: text(160),
     repository, nextSteps: text(3000), databaseIds: ids, subscriptionIds: ids,
+    serviceIds: optional(ids), updatedAt: optional(timestamp), pauseReason: optional(text(3000)),
+    activity: optional((value) => Array.isArray(value) && value.every((entry) => fieldsValid(entry, {
+      at: timestamp, summary: text(3000), completedStep: optional(text(3000)),
+    }))),
   },
   database: {
     ...common, engine: oneOf('PostgreSQL', 'Supabase', 'SQLite', 'MongoDB', 'MySQL', 'Redis', 'MariaDB', 'Other'),
+    environment: oneOf('Prod', 'Staging', 'Local'), status: oneOf('Healthy', ...statuses), subscriptionIds: ids,
+  },
+  service: {
+    ...common, serviceType: oneOf('Cache', 'Worker', 'API'),
     environment: oneOf('Prod', 'Staging', 'Local'), status: oneOf('Healthy', ...statuses), subscriptionIds: ids,
   },
   subscription: { ...common, provider: text(120, 1), cycle: oneOf('Monthly', 'Annual'), amount: money, billsOn: date },
@@ -63,8 +79,7 @@ function validate(data) {
   checkFields(data, {
     format: matches(/^[a-z0-9-]{1,64}$/),
     version: oneOf(1),
-    exportedAt: (value) => matches(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/)(value)
-      && date(value.slice(0, 10)) && Number.isFinite(Date.parse(value)),
+    exportedAt: timestamp,
     resources: Array.isArray,
   }, 'workspace')
 
@@ -84,8 +99,11 @@ function validate(data) {
   }
   data.resources.forEach((resource, index) => {
     if (resource.kind === 'domain' && resource.projectId) checkLinks([resource.projectId], 'project', `resources[${index}].projectId`)
-    if (resource.kind === 'project') checkLinks(resource.databaseIds, 'database', `resources[${index}].databaseIds`)
-    if (resource.kind === 'project' || resource.kind === 'database') {
+    if (resource.kind === 'project') {
+      checkLinks(resource.databaseIds, 'database', `resources[${index}].databaseIds`)
+      checkLinks(resource.serviceIds ?? [], 'service', `resources[${index}].serviceIds`)
+    }
+    if ('subscriptionIds' in resource) {
       checkLinks(resource.subscriptionIds, 'subscription', `resources[${index}].subscriptionIds`)
     }
   })
@@ -93,7 +111,7 @@ function validate(data) {
 }
 
 function summarize(indexed, warnDays) {
-  const counts = { domain: 0, project: 0, database: 0, subscription: 0 }
+  const counts = { domain: 0, project: 0, database: 0, service: 0, subscription: 0 }
   const linkedSubscriptions = new Set()
   const warnings = []
   const today = Date.parse(new Date().toISOString().slice(0, 10))
@@ -103,8 +121,8 @@ function summarize(indexed, warnDays) {
     counts[resource.kind] += 1
     if (resource.kind === 'project') {
       resource.subscriptionIds.forEach((subscription) => linkedSubscriptions.add(subscription))
-      for (const database of resource.databaseIds) {
-        indexed.get(database).subscriptionIds.forEach((subscription) => linkedSubscriptions.add(subscription))
+      for (const dependency of [...resource.databaseIds, ...resource.serviceIds ?? []]) {
+        indexed.get(dependency).subscriptionIds.forEach((subscription) => linkedSubscriptions.add(subscription))
       }
     }
     if (resource.kind === 'domain') {
@@ -158,9 +176,9 @@ async function main() {
   const summary = [
     '## StackAtlas workspace',
     '',
-    '| Domains | Projects | Databases | Subscriptions |',
-    '| ---: | ---: | ---: | ---: |',
-    `| ${counts.domain} | ${counts.project} | ${counts.database} | ${counts.subscription} |`,
+    '| Domains | Projects | Databases | Services | Subscriptions |',
+    '| ---: | ---: | ---: | ---: | ---: |',
+    `| ${counts.domain} | ${counts.project} | ${counts.database} | ${counts.service} | ${counts.subscription} |`,
     '',
     `### Warnings (${warnings.length})`,
     '',

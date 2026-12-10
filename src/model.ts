@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import type { Translator } from './i18n'
 
 const dayMs = 86_400_000
 const idSchema = z.string().trim().regex(/^[a-zA-Z0-9_-]{1,100}$/)
 const nameSchema = z.string().trim().min(1).max(120)
 const shortText = z.string().trim().max(160)
-const notesSchema = z.string().trim().max(3000)
+export const contextLimit = 3000
+const notesSchema = z.string().trim().max(contextLimit)
 const moneySchema = z.number().min(0).max(999_999_999)
 const dateSchema = z.iso.date()
 
@@ -14,6 +14,7 @@ export const databaseStatuses = ['Healthy', 'Paused', 'Critical'] as const
 export const engines = ['PostgreSQL', 'Supabase', 'SQLite', 'MongoDB', 'MySQL', 'Redis', 'MariaDB', 'Other'] as const
 export const environments = ['Prod', 'Staging', 'Local'] as const
 export const cycles = ['Monthly', 'Annual'] as const
+export const serviceTypes = ['Cache', 'Worker', 'API'] as const
 
 const commonFields = { id: idSchema, name: nameSchema, notes: notesSchema }
 const linkIds = z.array(idSchema)
@@ -47,6 +48,14 @@ const projectSchema = z.strictObject({
   nextSteps: notesSchema,
   databaseIds: linkIds,
   subscriptionIds: linkIds,
+  serviceIds: linkIds.optional(),
+  updatedAt: z.iso.datetime().optional(),
+  pauseReason: notesSchema.optional(),
+  activity: z.array(z.strictObject({
+    at: z.iso.datetime(),
+    summary: notesSchema,
+    completedStep: notesSchema.optional(),
+  })).optional(),
 })
 
 const databaseSchema = z.strictObject({
@@ -67,22 +76,33 @@ const subscriptionSchema = z.strictObject({
   billsOn: dateSchema,
 })
 
-export const resourceSchema = z.discriminatedUnion('kind', [domainSchema, projectSchema, databaseSchema, subscriptionSchema])
+const serviceSchema = z.strictObject({
+  ...commonFields,
+  kind: z.literal('service'),
+  serviceType: z.enum(serviceTypes),
+  environment: z.enum(environments),
+  status: z.enum(databaseStatuses),
+  subscriptionIds: linkIds,
+})
+
+export const resourceSchema = z.discriminatedUnion('kind', [domainSchema, projectSchema, databaseSchema, serviceSchema, subscriptionSchema])
 export type Resource = z.infer<typeof resourceSchema>
 export type Domain = z.infer<typeof domainSchema>
 export type Project = z.infer<typeof projectSchema>
 export type Database = z.infer<typeof databaseSchema>
 export type Subscription = z.infer<typeof subscriptionSchema>
+export type Service = z.infer<typeof serviceSchema>
 export type Renewal = Domain | Subscription
 export type ResourceKind = Resource['kind']
-export type Status = Project['status'] | Database['status'] | 'Expiring soon'
+export type Status = Project['status'] | Database['status'] | 'Expiring soon' | 'Live'
 
-export const resourceKinds = ['domain', 'project', 'database', 'subscription'] as const
+export const resourceKinds = ['domain', 'project', 'database', 'service', 'subscription'] as const
 
 export const kindLabels = {
   domain: { name: 'Domain', plural: 'Domains', graph: 'Domains', add: 'Add domain', create: 'New domain' },
   project: { name: 'Project', plural: 'Projects', graph: 'Projects', add: 'Add project', create: 'New project' },
   database: { name: 'Database', plural: 'Databases', graph: 'Databases', add: 'Add database', create: 'New database' },
+  service: { name: 'Service', plural: 'Services', graph: 'Services', add: 'Add service', create: 'New service' },
   subscription: { name: 'Subscription', plural: 'Subscriptions', graph: 'Infra / Subscriptions', add: 'Add subscription', create: 'New subscription' },
 } as const satisfies Record<ResourceKind, { name: string; plural: string; graph: string; add: string; create: string }>
 
@@ -106,8 +126,11 @@ export const exportSchema = z.strictObject({
     }
 
     if (resource.kind === 'domain' && resource.projectId) checkLinks([resource.projectId], 'project', 'projectId')
-    if (resource.kind === 'project') checkLinks(resource.databaseIds, 'database', 'databaseIds')
-    if (resource.kind === 'project' || resource.kind === 'database') {
+    if (resource.kind === 'project') {
+      checkLinks(resource.databaseIds, 'database', 'databaseIds')
+      checkLinks(resource.serviceIds ?? [], 'service', 'serviceIds')
+    }
+    if ('subscriptionIds' in resource) {
       checkLinks(resource.subscriptionIds, 'subscription', 'subscriptionIds')
     }
   })
@@ -133,6 +156,7 @@ export function isRenewal(resource: Resource): resource is Renewal {
 }
 
 export function getStatus(resource: Resource, today: string): Status {
+  if (resource.kind === 'project' && resource.status === 'Synced') return 'Live'
   if (!isRenewal(resource)) return resource.status
   const days = daysUntil(renewalDate(resource), today)
   if (days <= 3) return 'Critical'
@@ -146,29 +170,16 @@ export function makeResource(kind: ResourceKind, today: string): Resource {
     case 'domain': return { ...common, kind, registrar: '', expiresOn: today, autoRenew: false, annualCost: 0, projectId: null }
     case 'project': return { ...common, kind, status: 'In progress', stack: '', repository: '', nextSteps: '', databaseIds: [], subscriptionIds: [] }
     case 'database': return { ...common, kind, engine: 'PostgreSQL', environment: 'Prod', status: 'Healthy', subscriptionIds: [] }
+    case 'service': return { ...common, kind, serviceType: 'Worker', environment: 'Staging', status: 'Healthy', subscriptionIds: [] }
     case 'subscription': return { ...common, kind, provider: '', cycle: 'Monthly', amount: 0, billsOn: today }
   }
 }
 
-export function makeDemo(t: Translator): Resource[] {
-  function dateIn(days: number) {
-    const date = new Date()
-    date.setDate(date.getDate() + days)
-    return localDate(date)
-  }
+export function projectLinks(project: Project, resources: Resource[]) {
+  const ids = new Set([...project.databaseIds, ...project.serviceIds ?? [], ...project.subscriptionIds])
+  return resources.filter((item) => ids.has(item.id) || (item.kind === 'domain' && item.projectId === project.id))
+}
 
-  return [
-    { kind: 'domain', id: 'domain-orbit', name: 'orbitkit.dev', registrar: 'Cloudflare', expiresOn: dateIn(70), annualCost: 18, autoRenew: true, projectId: 'project-orbit', notes: t('Public API and documentation domain.') },
-    { kind: 'domain', id: 'domain-relay', name: 'pixelrelay.io', registrar: 'Porkbun', expiresOn: dateIn(9), annualCost: 35, autoRenew: false, projectId: 'project-relay', notes: t('Review the .io renewal before the next release.') },
-    { kind: 'domain', id: 'domain-ship', name: 'shiplog.app', registrar: 'Namecheap', expiresOn: dateIn(110), annualCost: 17, autoRenew: true, projectId: 'project-ship', notes: t('Landing page and changelog.') },
-    { kind: 'project', id: 'project-orbit', name: 'orbit-api', status: 'Synced', stack: 'Next.js · TypeScript', repository: 'https://github.com/example/orbit-api', databaseIds: ['database-orbit'], subscriptionIds: [], nextSteps: t('Review indexes before the next production rollout.'), notes: t('Main API for the OrbitKit workspace.') },
-    { kind: 'project', id: 'project-relay', name: 'pixelrelay-web', status: 'In progress', stack: 'React · Vite', repository: 'https://github.com/example/pixelrelay-web', databaseIds: ['database-relay'], subscriptionIds: [], nextSteps: t('Ship the staging preview and test webhook retries.'), notes: t('Frontend for the image delivery pipeline.') },
-    { kind: 'project', id: 'project-ship', name: 'shiplog-worker', status: 'Paused', stack: 'Node.js · TypeScript', repository: 'https://github.com/example/shiplog-worker', databaseIds: ['database-ship', 'database-relay'], subscriptionIds: [], nextSteps: t('Resume work after the export format is finalized.'), notes: t('Background job for changelog snapshots.') },
-    { kind: 'database', id: 'database-orbit', name: 'orbit-prod', engine: 'Supabase', environment: 'Prod', status: 'Healthy', subscriptionIds: ['sub-supabase'], notes: t('Primary PostgreSQL instance.') },
-    { kind: 'database', id: 'database-relay', name: 'relay-cache', engine: 'Redis', environment: 'Staging', status: 'Healthy', subscriptionIds: ['sub-fly'], notes: t('Shared staging cache and job queue.') },
-    { kind: 'database', id: 'database-ship', name: 'shiplog-local', engine: 'SQLite', environment: 'Local', status: 'Healthy', subscriptionIds: ['sub-backblaze'], notes: t('Local snapshots with an object-storage backup.') },
-    { kind: 'subscription', id: 'sub-supabase', name: 'Supabase Pro', provider: 'Supabase', cycle: 'Monthly', amount: 25, billsOn: dateIn(18), notes: t('Managed database and daily backups.') },
-    { kind: 'subscription', id: 'sub-fly', name: 'Fly.io', provider: 'Fly.io', cycle: 'Monthly', amount: 12, billsOn: dateIn(3), notes: t('Compute and Redis for staging.') },
-    { kind: 'subscription', id: 'sub-backblaze', name: 'Backblaze B2', provider: 'Backblaze', cycle: 'Monthly', amount: 6, billsOn: dateIn(25), notes: t('Snapshot storage.') },
-  ]
+export function byRecentActivity(a: Project, b: Project) {
+  return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') || a.name.localeCompare(b.name)
 }

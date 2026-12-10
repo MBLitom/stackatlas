@@ -1,6 +1,7 @@
-import { ArrowRight, ArrowUpRight, Bell, CalendarDays, CircleDollarSign, Clock3, Database, GitBranch, Layers3, Plus } from 'lucide-react'
-import { daysUntil, getStatus, isRenewal, kindLabels, projectStatuses, renewalDate, resourceKinds, type Renewal, type Resource, type ResourceKind } from './model'
+import { ArrowRight, Bell, CalendarDays, CircleDollarSign, Clock3, Database, Layers3, Plus } from 'lucide-react'
+import { byRecentActivity, daysUntil, getStatus, isRenewal, kindLabels, renewalDate, type Renewal, type Resource, type ResourceKind } from './model'
 import { exportReminder } from './files'
+import { demoText } from './demo'
 import { displayChoice, renewalTiming } from './i18n'
 import { usePreferences } from './preferences'
 import { Badge, EmptyState, KindIcon, kindIcons } from './ui'
@@ -13,6 +14,7 @@ export function TopologyStats({ resources, today }: Pick<ScreenProps, 'resources
   const projects = resources.filter((resource) => resource.kind === 'project')
   const databases = resources.filter((resource) => resource.kind === 'database')
   const subscriptions = resources.filter((resource) => resource.kind === 'subscription')
+  const services = resources.filter((resource) => resource.kind === 'service')
   const approaching = domains.filter((domain) => daysUntil(domain.expiresOn, today) <= 14).length
   const active = projects.filter((project) => project.status === 'Synced' || project.status === 'In progress').length
   const connected = new Set(projects.flatMap((project) => project.databaseIds)).size
@@ -21,12 +23,13 @@ export function TopologyStats({ resources, today }: Pick<ScreenProps, 'resources
     domain: { count: domains.length, caption: approaching ? t('{count} need attention', { count: approaching }) : t('No upcoming expirations'), warning: approaching > 0 },
     project: { count: projects.length, caption: t('{count} active', { count: active }), warning: false },
     database: { count: databases.length, caption: t('{count} connected to projects', { count: connected }), warning: false },
+    service: { count: services.length, caption: t('{count} connected to projects', { count: new Set(projects.flatMap((project) => project.serviceIds ?? [])).size }), warning: false },
     subscription: { count: subscriptions.length, caption: t('{amount} / month', { amount: money(monthly) }), warning: false },
   }
 
   return (
     <div className="stats-grid">
-      {resourceKinds.map((kind) => {
+      {(['project', 'domain', 'database', 'service', 'subscription'] as const).map((kind) => {
         const { count, caption, warning } = details[kind]
         return <div className="panel stat" key={kind}>
           <div className="stat-label"><KindIcon kind={kind} />{t(kindLabels[kind].plural)}</div>
@@ -45,10 +48,19 @@ function upcoming(resources: Resource[]) {
 export function WorkspaceOverview({ resources, today, inspect }: ScreenProps) {
   const { t, date } = usePreferences()
   const renewals = upcoming(resources).slice(0, 3)
-  const projects = resources.filter((item) => item.kind === 'project').slice(0, 3)
+  const projects = resources.filter((item) => item.kind === 'project').sort(byRecentActivity).slice(0, 3)
 
   return (
     <div className="overview-grid">
+      <section className="panel overview-card">
+        <header className="panel-header"><div className="panel-heading"><Layers3 size={17} /><h2>{t('Execution Queue')}</h2></div><a href="#projects" className="text-link">{t('View projects')} <ArrowRight size={14} /></a></header>
+        {projects.length === 0 && <p className="empty-inline">{t('No projects in the queue.')}</p>}
+        {projects.map((project) => <button key={project.id} type="button" className="overview-row" onClick={() => inspect(project)}>
+          <KindIcon kind={project.kind} />
+          <span className="overview-identity"><span className="mono">{project.name}</span><span>{demoText(project.id, project.nextSteps, t) || t('Add a concrete next step')}</span></span>
+          <Badge status={getStatus(project, today)} />
+        </button>)}
+      </section>
       <section className="panel overview-card">
         <header className="panel-header"><div className="panel-heading"><CalendarDays size={17} /><h2>{t('Upcoming renewals')}</h2></div><a href="#renewals" className="text-link">{t('View renewals')} <ArrowRight size={14} /></a></header>
         {renewals.length === 0 && <p className="empty-inline">{t('No renewals scheduled.')}</p>}
@@ -56,15 +68,6 @@ export function WorkspaceOverview({ resources, today, inspect }: ScreenProps) {
           <KindIcon kind={resource.kind} />
           <span className="overview-identity"><span className="mono">{resource.name}</span><span>{date(renewalDate(resource))}</span></span>
           <span className="overview-value mono" data-tone={getStatus(resource, today)}>{renewalTiming(daysUntil(renewalDate(resource), today), t)}</span>
-        </button>)}
-      </section>
-      <section className="panel overview-card">
-        <header className="panel-header"><div className="panel-heading"><Layers3 size={17} /><h2>{t('Execution Queue')}</h2></div><a href="#projects" className="text-link">{t('View projects')} <ArrowRight size={14} /></a></header>
-        {projects.length === 0 && <p className="empty-inline">{t('No projects in the queue.')}</p>}
-        {projects.map((project) => <button key={project.id} type="button" className="overview-row" onClick={() => inspect(project)}>
-          <KindIcon kind={project.kind} />
-          <span className="overview-identity"><span className="mono">{project.name}</span><span>{project.stack || t('Project')}</span></span>
-          <Badge status={project.status} />
         </button>)}
       </section>
     </div>
@@ -136,35 +139,6 @@ function RenewalTable({ kind, entries, today, inspect, create }: {
         </div>
       )}
     </section>
-  )
-}
-
-export function ExecutionQueue({ resources, inspect }: ScreenProps) {
-  const { t } = usePreferences()
-  const projects = resources.filter((resource) => resource.kind === 'project')
-  const names = new Map(resources.map(({ id, name }) => [id, name]))
-
-  return (
-    <div className="kanban">
-      {projectStatuses.map((status) => {
-        const items = projects.filter((project) => project.status === status)
-        return <section className="panel kanban-column" key={status}>
-          <header className="panel-header"><h2><Badge status={status} /></h2><span className="panel-count mono">{items.length}</span></header>
-          <div className="kanban-cards">
-            {items.length === 0 && <p className="empty-inline">{t('No projects')}</p>}
-            {items.map((project) => (
-              <article key={project.id} className="inventory-card">
-                <div className="inventory-card-title"><KindIcon kind="project" /><button type="button" className="resource-link mono" onClick={() => inspect(project)}>{project.name}</button></div>
-                {project.stack && <p>{project.stack}</p>}
-                {project.repository && <a className="text-link" href={project.repository} target="_blank" rel="noreferrer"><GitBranch size={13} />{t('Repository')} <ArrowUpRight size={12} /></a>}
-                <div className="tag-row">{project.databaseIds.map((id) => <span key={id} className="node-tag mono"><Database size={12} />{names.get(id)}</span>)}</div>
-                {project.nextSteps && <div className="next-steps"><strong>{t('Next steps')}</strong><p>{project.nextSteps}</p></div>}
-              </article>
-            ))}
-          </div>
-        </section>
-      })}
-    </div>
   )
 }
 
