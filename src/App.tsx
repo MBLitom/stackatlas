@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDownToLine, ArrowUpRight, ArrowUpToLine, CalendarDays, Check, ChevronDown, ChevronRight, Database, FlaskConical, FolderKanban, HardDrive, Languages, Network, Plus, RotateCcw, SunMoon } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpRight, ArrowUpToLine, CalendarDays, Check, ChevronDown, ChevronRight, Database, FlaskConical, FolderKanban, HardDrive, Languages, Network, Plus, RotateCcw, Search, SunMoon } from 'lucide-react'
 import { deleteResource, initializeWorkspace, readWorkspace, replaceWorkspace, saveResource } from './storage'
 import { kindLabels, localDate, makeResource, resourceKinds, type Project, type Resource, type ResourceKind } from './model'
 import { makeDemo } from './demo'
@@ -13,6 +13,7 @@ import { DatabaseMap, Renewals, TopologyStats, WorkspaceOverview } from './Scree
 import { ExecutionQueue } from './ExecutionQueue'
 import { QuickContext } from './ProjectContext'
 import { ResourceDrawer } from './ResourceDrawer'
+import { CommandPalette } from './CommandPalette'
 import { CloseButton, KindIcon, Modal } from './ui'
 
 const views = {
@@ -88,6 +89,7 @@ export default function App() {
   const [viewFocus, setViewFocus] = useState<{ view: 'topology' | 'projects'; id: string } | null>(null)
   const [confirmation, setConfirmation] = useState<{ title: Message; detail: Message; label: Message; resources: Resource[]; message: Message; count?: number; destructive?: boolean } | null>(null)
   const [toast, setToast] = useState<{ message: Message; error?: boolean; backupError?: unknown } | null>(null)
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
@@ -100,6 +102,17 @@ export default function App() {
     const syncView = () => { setView(getView()); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', syncView)
     return () => window.removeEventListener('hashchange', syncView)
+  }, [])
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setCommandPaletteOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
   useEffect(() => {
@@ -238,6 +251,9 @@ export default function App() {
         <header className="topbar">
           <div className="breadcrumb"><span>{t('Workspace')}</span><ChevronRight size={13} /><strong>{t(active.label)}</strong></div>
           <div className="top-actions">
+            <button className="button command-trigger" type="button" disabled={!ready} onClick={() => setCommandPaletteOpen(true)} aria-label={t('Quick search')}>
+              <Search size={14} /><span>{t('Search')}</span><kbd className="kbd mono">Ctrl+K</kbd>
+            </button>
             <div className="preferences">
               <label className="preference"><SunMoon size={15} aria-hidden />
                 <select value={theme} aria-label={t('Theme')} onChange={(event) => setTheme(event.target.value as typeof theme)}>
@@ -288,6 +304,7 @@ export default function App() {
         save={async (resource) => { await saveResource(resource, selection.existing ? selection.resource : null); setSelection(null); setToast({ message: 'Resource saved' }) }}
         remove={async (id) => { await deleteResource(id); setSelection(null); setToast({ message: 'Resource deleted' }) }} />}
       {quickLog && <QuickContext project={quickLog} resources={resources} close={() => setQuickLog(null)} saved={finishLog} />}
+      {ready && commandPaletteOpen && <CommandPalette resources={resources} onClose={() => setCommandPaletteOpen(false)} onSelectQueue={focusQueue} onSelectTopology={focusCanvas} />}
       {confirmation && <Modal close={() => { if (!busy) setConfirmation(null) }} labelledBy="confirm-heading">
         <header><h2 id="confirm-heading">{t(confirmation.title)}</h2><CloseButton onClick={() => { if (!busy) setConfirmation(null) }} /></header>
         <p>{t(confirmation.detail, { count: confirmation.count ?? 0 })}</p>
