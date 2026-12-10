@@ -10,6 +10,8 @@
   <img alt="Local-first" src="https://img.shields.io/badge/storage-local--first-087568">
   <img alt="Zero backend" src="https://img.shields.io/badge/backend-zero-242936">
   <img alt="Português do Brasil and English" src="https://img.shields.io/badge/languages-PT--BR%20%2F%20EN-6041a6">
+  <a href="https://github.com/brunnojob/stackatlas/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/brunnojob/stackatlas?style=flat&amp;logo=github&amp;label=Stars&amp;color=1f6feb"></a>
+  <a href="https://github.com/sponsors/brunnojob"><img alt="Sponsor" src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?style=flat&amp;logo=githubsponsors"></a>
 </p>
 
 <p align="center">
