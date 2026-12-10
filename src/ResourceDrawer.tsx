@@ -1,5 +1,5 @@
-import { cloneElement, useId, useState, type FormEvent, type ReactElement } from 'react'
-import { ArrowUpRight, CalendarDays, FolderKanban, Save, Trash2, Zap } from 'lucide-react'
+import { cloneElement, useEffect, useId, useState, type FormEvent, type ReactElement } from 'react'
+import { ArrowUpRight, CalendarDays, ClipboardCopy, FolderKanban, Save, Trash2, Zap } from 'lucide-react'
 import { exportReminder } from './files'
 import { displayChoice, displayError } from './i18n'
 import { usePreferences } from './preferences'
@@ -7,6 +7,7 @@ import { contextLimit, cycles, databaseStatuses, engines, environments, getStatu
 import { Badge, CloseButton, KindIcon, Modal, kindIcons } from './ui'
 import { demoText } from './demo'
 import { LastTouched } from './ProjectContext'
+import { formatArchitecture, type ArchitectureFormat } from './architecture'
 
 function Field({ label, children }: { label: string; children: ReactElement<{ 'aria-labelledby'?: string }> }) {
   const labelId = useId()
@@ -58,6 +59,13 @@ export function ResourceDrawer({ resource, existing, resources, today, now, clos
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [copyResult, setCopyResult] = useState<'copied' | 'failed' | null>(null)
+
+  useEffect(() => {
+    if (!copyResult) return
+    const timeout = window.setTimeout(() => setCopyResult(null), 5200)
+    return () => window.clearTimeout(timeout)
+  }, [copyResult])
 
   const projects = resources.filter((item) => item.kind === 'project')
   const databases = resources.filter((item) => item.kind === 'database')
@@ -67,6 +75,16 @@ export function ResourceDrawer({ resource, existing, resources, today, now, clos
     linked.id === draft.id || (draft.kind === 'subscription' && 'subscriptionIds' in linked && linked.subscriptionIds.includes(draft.id))
   )))
   const closeIfIdle = () => { if (!working) close() }
+
+  async function copyArchitecture(project: Project, format: ArchitectureFormat) {
+    setCopyResult(null)
+    try {
+      await navigator.clipboard.writeText(formatArchitecture(project, resources, format, t))
+      setCopyResult('copied')
+    } catch {
+      setCopyResult('failed')
+    }
+  }
 
   async function perform(action: () => Promise<void>) {
     setError('')
@@ -193,6 +211,14 @@ export function ResourceDrawer({ resource, existing, resources, today, now, clos
                 const Icon = kindIcons[item.kind]
                 return <button className="node-tag mono" type="button" key={item.id} disabled={draft !== resource || working} onClick={() => focusCanvas(item)}><Icon size={13} />{item.name}</button>
               })}</div>
+              <div className="inspector-actions">
+                <button type="button" className="button" disabled={working || draft !== resource} onClick={() => void copyArchitecture(resource, 'mermaid')}><ClipboardCopy size={15} aria-hidden />{t('Copy as Mermaid')}</button>
+                <button type="button" className="button" disabled={working || draft !== resource} onClick={() => void copyArchitecture(resource, 'ascii')}><ClipboardCopy size={15} aria-hidden />{t('Copy as ASCII Tree')}</button>
+              </div>
+              {copyResult && <div className="toast" role={copyResult === 'failed' ? 'alert' : 'status'}>
+                <span>{t(copyResult === 'copied' ? 'Architecture copied to clipboard.' : 'The browser could not copy the architecture.')}</span>
+                <CloseButton onClick={() => setCopyResult(null)} />
+              </div>}
             </section>
             {resource.activity?.length ? <details className="context-history">
               <summary>{t('Context history')}</summary>
