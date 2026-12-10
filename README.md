@@ -20,6 +20,10 @@
   <a href="#github-action">GitHub Action</a>
 </p>
 
+<p align="center">
+  <img src="./docs/demo.gif" alt="StackAtlas live demo — zero login, zero API tokens, instant browser topology and Cmd/Ctrl+K search" width="100%" />
+</p>
+
 StackAtlas is the first tab you open before touching code. See where each project stopped, what its next step is, and which domains, databases, and services it depends on. It runs on localhost with zero login and zero API tokens. Your workspace stays in your browser's IndexedDB.
 
 ## Quick start
