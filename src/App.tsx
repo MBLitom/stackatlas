@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowDownToLine, ArrowUpRight, ArrowUpToLine, CalendarDays, Check, ChevronDown, ChevronRight, Database, FlaskConical, FolderKanban, HardDrive, Languages, Network, Plus, RotateCcw, Search, SunMoon } from 'lucide-react'
-import { appendWorkspaceResources, deleteResource, initializeWorkspace, readWorkspace, replaceWorkspace, saveResource, setWorkspaceCurrency } from './storage'
+import { appendWorkspaceResources, deleteResource, duplicateProject, initializeWorkspace, readWorkspace, replaceWorkspace, saveResource, setWorkspaceCurrency } from './storage'
 import { defaultCurrency, kindLabels, localDate, makeResource, resourceKinds, type Currency, type Project, type Resource, type ResourceKind } from './model'
 import { makeDemo } from './demo'
 import { makePreset, presets } from './presets'
@@ -247,6 +247,20 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
     }
   }
 
+  const handleDuplicateProject = useCallback(async (project: Project) => {
+    if (!ready || busy) return
+    setBusy(true)
+    try {
+      const cloned = await duplicateProject(project.id, t(' (Copy)'))
+      setToast({ message: 'Project duplicated' })
+      if (view === 'projects') setViewFocus({ view: 'projects', id: cloned.id })
+    } catch {
+      setToast({ message: 'The browser could not update this workspace.', error: true })
+    } finally {
+      setBusy(false)
+    }
+  }, [busy, ready, t, view])
+
   const create = (kind: ResourceKind) => { if (ready) setSelection({ resource: makeResource(kind, today), existing: false }) }
   const inspect = (resource: Resource) => {
     if (viewFocus?.id !== resource.id) setViewFocus(null)
@@ -344,6 +358,7 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
           {!ready && (query?.error || initializationError) && <div className="panel notice" role="alert">{t('IndexedDB could not open. Check your browser’s site storage settings and reload.')}</div>}
           {ready && view === 'topology' && <>
             <Topology {...screenProps} mode={canvasFocus ? 'graph' : graphMode} setMode={changeMode} create={create}
+              duplicateProject={handleDuplicateProject} duplicateDisabled={busy}
               focus={canvasFocus} selectedId={selection?.existing ? selection.resource.id : canvasFocus?.id} />
             <TopologyStats resources={resources} today={today} />
             <WorkspaceOverview {...screenProps} />
@@ -351,7 +366,8 @@ function WorkspaceApp({ query }: { query: WorkspaceQuery | undefined }) {
           {ready && view === 'renewals' && <Renewals {...screenProps} create={create} notifications={permission} enableNotifications={() => void enableNotifications()}
             changeCurrency={(nextCurrency) => void changeCurrency(nextCurrency)} currencyDisabled={busy} />}
           {ready && view === 'projects' && <ExecutionQueue resources={resources} today={today} now={now} create={() => create('project')}
-            focusCanvas={focusCanvas} logContext={setQuickLog} copyHandoff={(project) => void copyHandoff(project)} focus={viewFocus?.view === 'projects' ? viewFocus : null} />}
+            focusCanvas={focusCanvas} logContext={setQuickLog} copyHandoff={copyHandoff}
+            duplicateProject={handleDuplicateProject} duplicateDisabled={busy} focus={viewFocus?.view === 'projects' ? viewFocus : null} />}
           {ready && view === 'databases' && <DatabaseMap {...screenProps} create={create} />}
         </main>
       </div>

@@ -2,7 +2,8 @@ import { z } from 'zod'
 
 const dayMs = 86_400_000
 const idSchema = z.string().trim().regex(/^[a-zA-Z0-9_-]{1,100}$/)
-const nameSchema = z.string().trim().min(1).max(120)
+export const resourceNameLimit = 120
+const nameSchema = z.string().trim().min(1).max(resourceNameLimit)
 const shortText = z.string().trim().max(160)
 export const contextLimit = 3000
 const notesSchema = z.string().trim().max(contextLimit)

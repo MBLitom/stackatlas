@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { currencySchema, defaultCurrency, exportSchema, isRenewal, type Currency, type Database, type Domain, type Project, type Resource, type Service } from './model'
+import { copyProjectStack } from './projectCopy'
 
 interface Workspace {
   id: 'workspace'
@@ -88,6 +89,18 @@ export function saveResource(resource: Resource, original: Resource | null, edit
       resources.push(saved)
     }
     await db.workspace.put({ ...workspace, id: 'workspace', resources: validatedResources(resources) })
+  })
+}
+
+export function duplicateProject(projectId: string, copySuffix: string): Promise<Project> {
+  return db.transaction('rw', db.workspace, async () => {
+    const workspace = await readWorkspace()
+    const resources = workspace?.resources ?? []
+    const source = resources.find((resource) => resource.id === projectId)
+    if (source?.kind !== 'project') throw new Error('Project not found.')
+    const copy = copyProjectStack(source, resources, copySuffix)
+    await db.workspace.put({ ...workspace, id: 'workspace', resources: validatedResources([...resources, ...copy.resources]) })
+    return copy.project
   })
 }
 

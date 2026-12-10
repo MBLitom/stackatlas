@@ -53,6 +53,8 @@ npx stackatlas --port 4300 --no-open
 
 Use a diff-review tool such as `patchscope` when you need to review the code change and a CI diagnosis tool such as `cifuse` when the build fails. Put the outcome and the next action in StackAtlas so you can resume them after switching projects.
 
+Use **Duplicate** on a project card or its Topology Canvas node to reuse its context and linked stack. The copy has independent domains, databases, services, and subscriptions. Copied domains use placeholder `.example` names with auto-renew off. Renewal dates carry over for review, and copied costs start at zero until you enter the new amounts.
+
 ### Quick Search Command Palette
 
 Press `Cmd+K` on macOS or `Ctrl+K` on Windows and Linux, or select **Search**. Filter by name, resource type, or domain. Use the arrow keys and `Enter` to focus a project in the Execution Queue or center a node and open its inspector in the Topology Canvas.
