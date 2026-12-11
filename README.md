@@ -70,6 +70,8 @@ Your workspace starts empty. Use **Add project** to add your own data, **Workspa
 
 The **Topology Canvas** shows the connections between projects and their dependencies. The **Database Map** shows which projects depend on each instance. **Domains & Subscriptions** tracks recurring costs, renewal dates, browser reminders, and calendar exports.
 
+In **Topology Canvas**, choose **Export SVG** for a vector image or **Export PNG** for a 2× raster image. Both use the current theme and include the whole graph, regardless of pan or zoom. Export runs offline and includes node labels, visible summaries, and links, not private notes. Very large graphs can still be exported as SVG.
+
 Use **Pause reminders** or **Resume reminders** under **Browser reminders** after granting notification permission. The choice is saved in this browser without changing site permissions or calendar exports.
 
 In **Domains & Subscriptions**, choose USD, BRL, EUR, or GBP under **Workspace currency**. Use that currency for all domain and subscription amounts. Changing it keeps the stored numbers and updates how costs and totals are displayed.
