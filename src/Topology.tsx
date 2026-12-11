@@ -1,11 +1,13 @@
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Background, BackgroundVariant, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, useStore, type Edge, type Node, type NodeProps } from '@xyflow/react'
 import { ArrowUpRight, Copy, Crosshair, GitFork, List, Maximize, Minus, Network, Plus } from 'lucide-react'
 import { getStatus, kindLabels, resourceKinds, type Project, type Resource, type ResourceKind, type Status } from './model'
 import { Badge, EmptyState, KindIcon, kindIcons } from './ui'
-import { displayChoice, type Translator } from './i18n'
+import { displayChoice, type Message, type Translator } from './i18n'
 import { usePreferences } from './preferences'
 import { demoText } from './demo'
+import { downloadBlob } from './files'
+import { canExportPng, makeTopologyPng, makeTopologySvg } from './topologyExport'
 
 export type GraphMode = 'graph' | 'list'
 
@@ -155,7 +157,9 @@ export function Topology({ resources, today, mode, setMode, inspect, create, dup
   focus: { id: string } | null
   selectedId?: string
 }) {
-  const { t, theme } = usePreferences()
+  const { t, theme, money } = usePreferences()
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<Message | null>(null)
   const { nodes, edges } = useMemo(() => buildTopology(resources, today, t), [resources, today, t])
   const selectedNodes = useMemo(() => {
     const duplicate = { run: duplicateProject, disabled: duplicateDisabled }
@@ -165,15 +169,50 @@ export function Topology({ resources, today, mode, setMode, inspect, create, dup
       data: node.data.resource.kind === 'project' ? { ...node.data, duplicate } : node.data,
     }))
   }, [nodes, selectedId, duplicateProject, duplicateDisabled])
+  async function exportImage(format: 'svg' | 'png') {
+    setExportError(null)
+    setExporting(true)
+    try {
+      const css = getComputedStyle(document.documentElement)
+      const readColor = (name: string) => css.getPropertyValue(`--${name}`).trim()
+      const kinds = Object.fromEntries(resourceKinds.map((kind) => [kind, { tone: readColor(`${kind}-tone`), edge: readColor(`${kind}-edge`) }])) as Parameters<typeof makeTopologySvg>[2]['kinds']
+      const graph = makeTopologySvg(nodes.map(({ id, position, data: { resource, status } }) => ({
+        id, ...position, kind: resource.kind, name: resource.name, subtitle: resourceSubtitle(resource, t, money), status: t(status),
+      })), edges, {
+        canvas: readColor('canvas'), surface: readColor('surface'), border: readColor('strong-border'),
+        text: readColor('text'), muted: readColor('muted'), kinds,
+      })
+      if (!graph) return
+      const svg = new Blob([graph.svg], { type: 'image/svg+xml;charset=utf-8' })
+      if (format === 'png' && !canExportPng(graph.width, graph.height)) {
+        setExportError('This graph is too large for PNG. Export SVG instead.')
+        return
+      }
+      const image = format === 'svg' ? svg : await makeTopologyPng(svg, graph.width, graph.height)
+      downloadBlob(image, `stackatlas-topology.${format}`)
+    } catch {
+      setExportError('The topology image could not be exported.')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <section className="panel topology-panel" aria-labelledby="dependency-heading">
       <header className="panel-header topology-header">
         <div className="panel-heading"><Network size={17} aria-hidden /><h2 id="dependency-heading">{t('Dependency graph')}</h2><span className="panel-count mono">{t('{count} nodes', { count: nodes.length })} <span>·</span> {t('{count} links', { count: edges.length })}</span></div>
-        <div className="segmented" aria-label={t('Topology view')}>
-          <button type="button" aria-pressed={mode === 'graph'} onClick={() => setMode('graph')}><GitFork size={14} />{t('Graph')}</button>
-          <button type="button" aria-pressed={mode === 'list'} onClick={() => setMode('list')}><List size={15} />{t('List')}</button>
+        <div className="topology-actions">
+          {nodes.length > 0 && <>
+            <button type="button" className="button" disabled={exporting} onClick={() => void exportImage('svg')}>{t('Export SVG')}</button>
+            <button type="button" className="button" disabled={exporting} onClick={() => void exportImage('png')}>{t('Export PNG')}</button>
+          </>}
+          <div className="segmented" aria-label={t('Topology view')}>
+            <button type="button" aria-pressed={mode === 'graph'} onClick={() => setMode('graph')}><GitFork size={14} />{t('Graph')}</button>
+            <button type="button" aria-pressed={mode === 'list'} onClick={() => setMode('list')}><List size={15} />{t('List')}</button>
+          </div>
         </div>
       </header>
+      {exportError && <p className="topology-export-error" role="status">{t(exportError)}</p>}
       <div className="graph-legend" data-view={mode}>
         {resourceKinds.map((kind) => {
           const Icon = kindIcons[kind]

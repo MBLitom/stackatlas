@@ -2,7 +2,11 @@ import { displayError, type Language, type Translator } from './i18n'
 import { defaultCurrency, exportSchema, localDate, renewalDate, type Currency, type Renewal, type Resource } from './model'
 
 function download(content: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }))
+  downloadBlob(new Blob([content], { type }), name)
+}
+
+export function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
   link.download = name
