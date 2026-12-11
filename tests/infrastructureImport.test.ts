@@ -8,7 +8,7 @@ const input = (resources: unknown[]) => JSON.stringify({ version: 4, outputs: { 
 
 test('Terraform import maps only managed resource labels and known types', () => {
   const values = parseTerraformState(input([
-    { mode: 'managed', type: 'aws_db_instance', name: 'primary', provider: redact, instances: [{ attributes: { password: redact } }] },
+    { mode: 'managed', type: 'aws_db_instance', name: 'primary', module: redact, provider: redact, instances: [{ attributes: { password: redact } }] },
     { mode: 'managed', type: 'aws_db_instance', name: 'primary', module: redact },
     { mode: 'managed', type: 'google_cloud_run_v2_service', name: 'frontend' },
     { mode: 'data', type: 'aws_db_instance', name: 'external' },
@@ -70,4 +70,25 @@ test('File reading rejects unsupported extensions and checks byte size before re
   const input = { name: 'large.tfstate', size: infrastructureFileLimit + 1, text: () => assert.fail('must not read the file') }
   await assert.rejects(() => readInfrastructureFile(input as unknown as File), { code: 'file-size' })
   await assert.rejects(() => readInfrastructureFile(new File(['{}'], 'backup.json')), { code: 'format' })
+})
+
+test('Compose retains dotted names, including numeric-looking YAML keys, as linked nodes', async () => {
+  const values = await parseCompose('services: {web.frontend: {}, _proxy: {}, 01: {}, bad/path: {}}')
+  assert.deepEqual(values.map(({ name }) => name), ['web.frontend', '_proxy', '01'])
+  const [project, ...services] = makeInfrastructureResources(values, 'Sample', 'Docker Compose', 'Local')
+  assert.equal(project.kind, 'project')
+  assert.deepEqual(project.serviceIds, services.map(({ id }) => id))
+})
+
+test('Terraform deduplicates within one module without merging names across modules or retaining their addresses', () => {
+  const resource = { mode: 'managed', type: 'aws_db_instance', name: 'main' }
+  const east = { ...resource, module: 'module.east' }
+  const west = { ...resource, module: 'module.west' }
+  const values = parseTerraformState(input([east, west, east, resource, resource]))
+  assert.deepEqual(values, Array.from({ length: 3 }, () => ({ kind: 'database', engine: 'Other', name: 'main' })))
+  const [project, ...databases] = makeInfrastructureResources(values, 'Sample', 'Terraform', 'Staging')
+  assert.equal(project.kind, 'project')
+  assert.deepEqual(project.databaseIds, databases.map(({ id }) => id))
+  assert.equal(new Set(project.databaseIds).size, 3)
+  assert.ok(!JSON.stringify([project, ...databases]).includes('module.'))
 })

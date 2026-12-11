@@ -17,8 +17,8 @@ function object(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 }
 
-function name(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length <= resourceNameLimit && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(value) ? value : undefined
+function name(value: unknown, pattern: RegExp): string | undefined {
+  return typeof value === 'string' && value.length <= resourceNameLimit && pattern.test(value) ? value : undefined
 }
 
 function terraformResource(type: unknown, label: string): NodeSpec | undefined {
@@ -62,13 +62,14 @@ export function parseTerraformState(text: string): NodeSpec[] {
   for (const raw of state.resources) {
     const resource = object(raw)
     if (resource?.mode !== 'managed' || typeof resource.type !== 'string') continue
-    const label = name(resource.name)
+    const label = name(resource.name, /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
     if (!label) continue
     const spec = terraformResource(resource.type, label)
     if (!spec) continue
-    // State may repeat the same declaration across modules. Do not copy module strings
-    // or instance keys (which can contain arbitrary values).
-    const key = `${resource.type}:${label}`
+    // A module address distinguishes declarations during parsing only. Do not
+    // include it (or instance keys) in the preview or saved resource records.
+    const moduleAddress = typeof resource.module === 'string' ? resource.module : ''
+    const key = JSON.stringify([moduleAddress, resource.type, label])
     if (seen.has(key)) continue
     seen.add(key)
     nodes.push(spec)
@@ -83,7 +84,7 @@ export async function parseCompose(text: string): Promise<NodeSpec[]> {
   if (new TextEncoder().encode(text).byteLength > infrastructureFileLimit) throw new InfrastructureImportError('file-size')
   const { isMap, isScalar, parseDocument } = await import('yaml')
   let document: ReturnType<typeof parseDocument>
-  try { document = parseDocument(text, { version: '1.2', schema: 'core' }) }
+  try { document = parseDocument(text, { version: '1.2', schema: 'core', stringKeys: true }) }
   catch { throw new InfrastructureImportError('syntax') }
   if (document.errors.length) throw new InfrastructureImportError('syntax')
   const root = document.contents
@@ -92,7 +93,7 @@ export async function parseCompose(text: string): Promise<NodeSpec[]> {
   if (!isMap(services)) throw new InfrastructureImportError('format')
   const nodes: NodeSpec[] = []
   for (const { key, value } of services.items) {
-    const label = isScalar(key) ? name(key.value) : undefined
+    const label = isScalar(key) ? name(key.value, /^[a-zA-Z0-9._-]+$/) : undefined
     if (!label || !isMap(value)) continue
     const image = value.get('image')
     const match = typeof image === 'string' && /^(?:docker\.io\/(?:library\/)?)?(postgres|mysql|mariadb|mongo|redis)(?=[:@]|$)/.exec(image)
