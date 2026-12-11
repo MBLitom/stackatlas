@@ -401,6 +401,8 @@ button.node-tag:hover { color: var(--accent); border-color: var(--accent-border)
 .confirm-modal h2 { font-size: 17px; font-weight: 670; }
 .confirm-modal p { margin: 8px 0 16px; color: var(--secondary); font-size: 13px; }
 .confirm-actions { display: flex; justify-content: end; gap: 7px; }
+.shortcut-guide { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; }
+.shortcut-guide > div { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; }
 .template-actions { flex-wrap: wrap; justify-content: start; }
 .confirm-modal:has(.quick-context) { width: 480px; max-height: calc(100dvh - 24px); overflow: auto; }
 .quick-context { display: grid; gap: 12px; }

@@ -82,6 +82,8 @@ Use **Copy handoff note** on an Execution Queue card to copy its status, next st
 
 In a saved project’s **Linked stack** inspector, copy a fenced Mermaid flowchart for a README or a plain-text ASCII tree. Both exports include only the project name and its linked domains, services, and databases. Check those names before sharing the result.
 
+Press **N** to add a project, **/** to search, **1–4** to switch views, and **?** for the shortcut guide. Single-key shortcuts pause while typing or in a dialog. Use the **Shortcuts** toolbar button to turn them off; **Cmd/Ctrl+K** still opens search.
+
 ## Local data and backups
 
 Use **Export JSON** to back up project context, activity history, linked resources, and the workspace currency. **Import JSON** validates the backup before restoring it. The currency field is included for BRL, EUR, and GBP. USD uses the original version 1 format. Keep backups private when they contain infrastructure details.

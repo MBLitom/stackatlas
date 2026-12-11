@@ -1,6 +1,10 @@
 const portuguese = {
   'Workspace': 'Área de trabalho',
   'Skip to content': 'Pular para o conteúdo',
+  'Shortcuts': 'Atalhos',
+  'Keyboard shortcuts': 'Atalhos de teclado',
+  'Enable single-key shortcuts': 'Ativar atalhos de tecla única',
+  'Single-key shortcuts pause while you are typing or a dialog is open.': 'Os atalhos de tecla única ficam inativos enquanto você digita ou quando uma caixa de diálogo está aberta.',
   'Local control plane': 'Painel local de infraestrutura',
   'View on GitHub': 'Ver no GitHub',
   'Browser storage': 'Armazenamento do navegador',
